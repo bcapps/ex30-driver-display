@@ -41,6 +41,16 @@ On Raspberry Pi OS, the first connection also prepares the SD card for power los
 
 On later trips, the app connects to that display in the background. It closes the connection when the EX30 indicates the driver has left or its screen turns off. A connected charge port keeps the link active. If port status is unavailable, an explicit charging, target-reached or charging-fault state also keeps the link active. After a head-unit reboot the service starts on the normal Android boot broadcast for the user. Force-stopping the Android app requires opening it again.
 
+## Re-pair from the car
+
+A dropped connection reconnects automatically. If only the app was reinstalled, use **Find display** to select the existing pairing. When the car and Pi need a fresh Bluetooth key, park the car and leave the Pi powered.
+
+1. Tap **Re-pair display**. If the car still lists the Pi, the app opens Bluetooth settings so you can forget that display. Return to the app afterward.
+2. Select your Pi and enter the six digits from its screen on the car’s touchscreen. If you mistype the code, you can correct it there. The code lasts two minutes. After three incorrect attempts, wait until it expires and start again.
+3. Raspberry Pi OS restarts the display. When the Pi says **Select EX30 Display**, tap **Pair display** in the app and approve Android’s pairing request. Android may put the request in notifications. The Pi gives the saved car three minutes to pair. If the window expires, start **Re-pair display** again.
+
+Recovery requires Bluetooth Low Energy scanning and broadcasting on both devices. The Pi listens while it is waiting for its saved car. The short broadcasts work even when the car has forgotten its Bluetooth Classic key. Only the Pi shows the code. The Pi accepts the new Classic pairing from the same car radio. The recovery boot saves the new key to the SD card. The following boot restores read-only operation, including if you abandon recovery. Keep power connected through pairing.
+
 ## Checking the display
 
 ```sh
@@ -56,7 +66,7 @@ During initial setup, `journalctl -b -u ex30-protect-storage` reports when prote
 
 To save changes on a protected Pi, run `sudo raspi-config nonint disable_overlayfs` and reboot into the writable system. For package or software updates, also run `sudo raspi-config nonint disable_bootro` on that writable boot and reboot again. Rerun the display installer after updating to restore protection for the saved car.
 
-To pair a replacement car, forget the display in the old car’s Bluetooth settings. On the Pi’s writable system, clear the old pairing and rearm automatic protection before connecting the new car.
+For a replacement car or head unit with a different Bluetooth address, forget the display in the old car’s Bluetooth settings if available. On the Pi’s writable system, clear the old pairing and rearm automatic protection before connecting the new car.
 
 ```sh
 sudo systemctl stop ex30-protect-storage.path ex30-protect-storage.service ex30-display

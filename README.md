@@ -19,6 +19,8 @@ For these captures, a local Android test build loaded the three Novum faces from
 2. Open **EX30 Driver Display** on the parked car and tap **Find display**. Grant the vehicle and Nearby devices permissions Android requests.
 3. Select the **EX30 Display** name shown on the Pi and approve Android’s pairing dialog. The Pi needs only its screen. Subsequent trips reuse the saved bond. On Raspberry Pi OS, the first connection also prepares the SD card for read-only operation starting at the next boot.
 
+If the car loses its Bluetooth pairing, tap **Re-pair display** while parked. A one-time code on the Pi lets the app reopen pairing for that car. [Re-pair from the car](SETUP.md#re-pair-from-the-car)
+
 No Wi-Fi password, camera, OBD adapter or internet connection is needed for the drive. This fork has its own Android application ID. See the installation and build steps, including retail installation availability. [Setup guide](SETUP.md)
 
 ## What appears on screen
@@ -75,6 +77,8 @@ These 12 kiosk captures at 1280 × 400 use readings from a fresh Bluetooth pairi
 ## Verification
 
 Tested with Google’s Android 15 Automotive emulator and a separate ARM64 Linux VM running BlueZ and the Pi receiver. The two systems paired over virtual Bluetooth radios with Wi-Fi disabled. The display followed active charging and day/night changes. It also recovered after an Android reboot and a receiver restart, and cleared a frozen speed reading in about three seconds before reconnecting. The renderer tests cover wide and 16:9 screens. This fork has been tested in emulation only. A physical Raspberry Pi, panel and retail EX30 still need testing, including Bluetooth pairing and the availability of pack temperature and charging states. [Live kiosk frame with 60 mph, 100 mi of range and 90% charge](docs/live-mph.png)
+
+After the emulated car forgot its display, the Pi rejected an incorrect screen code. Entering the correct code and approving Android’s Bluetooth request restored the live instruments with a fresh Classic pairing. A separate Raspberry Pi OS test verified that recovery allows one writable boot and that a replacement key persisted across the next read-only boot.
 
 The welcome flow was also exercised over the paired virtual radios. Selecting a driving gear dismissed the greeting, reconnecting in Park kept the driving instruments, and an ignition sleep/wake cycle restored the greeting. The welcome screenshots and animation come from the Linux kiosk replaying those Android readings and rendered Novum lettering.
 

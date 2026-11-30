@@ -104,7 +104,7 @@ class Receiver(dbus.service.Object):
     def request_repair(self):
         self.restarting = True
         self.redraw()
-        # Let BlueZ acknowledge the write before removing a dual-mode device or rebooting.
+        # Give the car time to hear the acceptance before stopping Bluetooth.
         def prepare():
             try:
                 if Path("/etc/systemd/system/ex30-repair.path").exists():
@@ -117,7 +117,7 @@ class Receiver(dbus.service.Object):
                 self.restarting = False
             self.redraw()
             return False
-        GLib.timeout_add(900, prepare)
+        GLib.timeout_add(4_000, prepare)
 
     def start_window(self):
         self.repair_window = True
@@ -245,6 +245,8 @@ class Receiver(dbus.service.Object):
         self.redraw()
 
     def tick(self):
+        if self.recovery:
+            self.recovery.update()
         if self.code.visible != self.shown_code:
             self.shown_code = self.code.visible
             self.redraw()

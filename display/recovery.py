@@ -1,4 +1,5 @@
-"""Screen-confirmed re-pairing over a separate Bluetooth LE service."""
+"""Screen-confirmed re-pairing using short, connectionless Bluetooth LE broadcasts."""
+import hmac
 import secrets
 import time
 
@@ -6,137 +7,136 @@ import dbus
 import dbus.service
 
 BLUEZ = "org.bluez"
-ROOT = "/com/bcapps/repair"
-SERVICE = ROOT + "/service"
-CHAR = SERVICE + "/code"
-AD = "/com/bcapps/repairAdvertisement"
-SERVICE_UUID = "a3b87d31-e055-489d-9a6e-41067324b943"
-CHAR_UUID = "6d20c242-98da-4795-9988-a6c966af132d"
 PROPS = "org.freedesktop.DBus.Properties"
-GATT = BLUEZ + ".GattCharacteristic1"
 ADV = BLUEZ + ".LEAdvertisement1"
-
-
-class Denied(dbus.DBusException):
-    _dbus_error_name = "org.bluez.Error.NotPermitted"
+AD = "/com/bcapps/repairAdvertisement"
+DISPLAY_UUID = "a3b87d31-e055-489d-9a6e-41067324b943"
+CAR_UUID = "6d20c242-98da-4795-9988-a6c966af132d"
+ACCEPTED = 4
 
 
 class RepairCode:
     def __init__(self):
         self.code = ""
-        self.peer = None
+        self.session = b""
         self.until = 0
-        self.attempts = 0
-
-    def show(self, peer):
-        if time.monotonic() >= self.until:
-            self.peer = peer
-            self.code = f"{secrets.randbelow(1_000_000):06d}"
-            self.until = time.monotonic() + 120
-            self.attempts = 3
-        return bool(self.code and peer == self.peer)
-
-    def accept(self, peer, value):
-        if not self.code or peer != self.peer or time.monotonic() >= self.until:
-            return False
-        accepted = secrets.compare_digest(value, self.code.encode("ascii"))
-        self.attempts -= 1
-        if accepted or not self.attempts:
-            self.code = ""
-        return accepted
+        self.status = 0
 
     @property
     def visible(self):
         return self.code if time.monotonic() < self.until else ""
 
+    @property
+    def reply(self):
+        if time.monotonic() >= self.until:
+            return b""
+        # 0 means enter the code, 1–3 count incorrect attempts, 4 acknowledges success.
+        return self.session + bytes([self.status])
 
-class Properties(dbus.service.Object):
-    def __init__(self, bus, path, interface, values):
-        super().__init__(bus, path)
-        self.interface, self.values = interface, values
-
-    @dbus.service.method(PROPS, in_signature="s", out_signature="a{sv}")
-    def GetAll(self, interface):
-        return self.values if interface == self.interface else {}
-
-
-class Advertisement(Properties):
-    @dbus.service.method(ADV, in_signature="", out_signature="")
-    def Release(self):
-        pass
-
-
-class CodeCharacteristic(Properties):
-    def __init__(self, bus, receiver):
-        super().__init__(bus, CHAR, GATT, {
-            "UUID": CHAR_UUID, "Service": dbus.ObjectPath(SERVICE),
-            "Flags": dbus.Array(["read", "write"], signature="s"),
-        })
-        self.receiver = receiver
-
-    def peer(self, sender, options):
-        if (sender != self.receiver.bluez or not options.get("device") or options.get("offset")
-                or options.get("prepare-authorize") or options.get("link", "LE") != "LE"):
-            raise Denied("Expected a local Bluetooth LE request")
-        return str(options["device"])
-
-    @dbus.service.method(GATT, in_signature="a{sv}", out_signature="ay", sender_keyword="sender")
-    def ReadValue(self, options, sender=None):
-        peer = self.peer(sender, options)
-        ready = self.receiver.can_repair() and self.receiver.code.show(peer)
-        self.receiver.redraw()
-        # LE can use a private address. Report the real Classic target explicitly.
-        return dbus.ByteArray((self.receiver.address + ("+" if ready else "-")).encode("ascii"))
-
-    @dbus.service.method(GATT, in_signature="aya{sv}", out_signature="", sender_keyword="sender")
-    def WriteValue(self, value, options, sender=None):
-        peer = self.peer(sender, options)
-        if not self.receiver.can_repair() or not self.receiver.code.accept(peer, bytes(value)):
-            raise Denied("Recovery code unavailable or incorrect")
-        self.receiver.request_repair()
+    def receive(self, address, packet):
+        # A request carries the six-byte Classic address and a fresh three-byte session ID.
+        if len(packet) == 9 and packet[:6] == address:
+            if time.monotonic() >= self.until:
+                self.session = packet[6:]
+                self.code = f"{secrets.randbelow(1_000_000):06d}"
+                self.until = time.monotonic() + 120
+                self.status = 0
+            return False
+        # Broadcasts repeat. Count each numbered attempt once.
+        if (len(packet) != 10 or not self.visible or packet[:3] != self.session
+                or packet[3] != self.status + 1 or packet[3] > 3):
+            return False
+        proof = hmac.digest(self.code.encode("ascii"), address + packet[:4], "sha256")[:6]
+        if hmac.compare_digest(proof, packet[4:]):
+            self.status = ACCEPTED
+            self.code = ""
+            return True
+        self.status = packet[3]
+        if self.status == 3:
+            self.code = ""
+        return False
 
 
 class RecoveryService(dbus.service.Object):
     def __init__(self, bus, adapter, receiver):
-        super().__init__(bus, ROOT)
+        super().__init__(bus, AD)
         self.receiver = receiver
+        self.address = bytes.fromhex(receiver.address.replace(":", ""))
+        self.path = str(adapter.object_path) + "/dev_"
+        self.adapter = dbus.Interface(adapter, BLUEZ + ".Adapter1")
         self.manager = dbus.Interface(adapter, BLUEZ + ".LEAdvertisingManager1")
-        self.registered = self.advertising = self.changing = False
-        self.service = Properties(bus, SERVICE, BLUEZ + ".GattService1", {
-            "UUID": SERVICE_UUID, "Primary": dbus.Boolean(True),
-        })
-        self.code = CodeCharacteristic(bus, receiver)
-        self.ad = Advertisement(bus, AD, ADV, {
-            "Type": "peripheral", "ServiceUUIDs": dbus.Array([SERVICE_UUID], signature="s"),
-            "LocalName": receiver.name.rsplit(" ", 1)[-1], "Discoverable": dbus.Boolean(True),
-        })
-        def advertise():
-            self.registered = True
+        self.payload = self.advertised = None
+        self.scanning = self.changing = False
+        self.retry_after = 0
+        bus.add_signal_receiver(self.added, dbus_interface="org.freedesktop.DBus.ObjectManager",
+                                signal_name="InterfacesAdded", bus_name=BLUEZ)
+        bus.add_signal_receiver(self.changed, dbus_interface=PROPS, signal_name="PropertiesChanged",
+                                bus_name=BLUEZ, path_keyword="path")
+        self.update()
+
+    def added(self, path, interfaces):
+        self.changed(BLUEZ + ".Device1", interfaces.get(BLUEZ + ".Device1", {}), (), path)
+
+    def changed(self, interface, props, invalidated, path):
+        if interface != BLUEZ + ".Device1" or not str(path).startswith(self.path) or not self.receiver.can_repair():
+            return
+        data = props.get("ServiceData", {}).get(CAR_UUID)
+        if data is None:
+            return
+        previous = self.receiver.code.reply
+        if self.receiver.code.receive(self.address, bytes(data)):
+            self.receiver.request_repair()
+        if previous != self.receiver.code.reply:
+            self.receiver.redraw()
             self.update()
 
-        dbus.Interface(adapter, BLUEZ + ".GattManager1").RegisterApplication(
-            ROOT, {}, reply_handler=advertise, error_handler=self.failed)
+    @dbus.service.method(PROPS, in_signature="s", out_signature="a{sv}")
+    def GetAll(self, interface):
+        if interface != ADV:
+            return {}
+        return {"Type": "broadcast", "ServiceData": dbus.Dictionary(
+            {DISPLAY_UUID: dbus.ByteArray(self.payload or self.address)}, signature="sv")}
+
+    @dbus.service.method(ADV, in_signature="", out_signature="")
+    def Release(self):
+        pass
 
     def failed(self, error):
         self.changing = False
+        self.retry_after = time.monotonic() + 5
         print("Bluetooth LE re-pairing unavailable:", error, flush=True)
 
     def update(self):
-        enable = self.receiver.can_repair()
-        if not self.registered or self.changing or enable == self.advertising:
+        if time.monotonic() < self.retry_after:
+            return
+        listen = self.receiver.can_repair()
+        if listen != self.scanning:
+            try:
+                if listen:
+                    self.adapter.SetDiscoveryFilter({"Transport": "le", "RSSI": dbus.Int16(-127),
+                                                     "DuplicateData": dbus.Boolean(False)})
+                    self.adapter.StartDiscovery()
+                else:
+                    self.adapter.StopDiscovery()
+                self.scanning = listen
+            except dbus.DBusException as error:
+                self.failed(error)
+                return
+        # Keep the acceptance visible briefly before the Pi reboots.
+        reply = self.receiver.code.reply
+        wanted = self.address + reply if listen or (self.receiver.restarting and reply) else None
+        if self.changing or wanted == self.advertised:
             return
         self.changing = True
+        registering = self.advertised is None
+        self.payload = wanted
 
         def done():
             self.changing = False
-            self.advertising = enable
+            self.advertised = wanted if registering else None
             self.update()
 
-        if enable:
+        if registering:
             self.manager.RegisterAdvertisement(AD, {}, reply_handler=done, error_handler=self.failed)
         else:
             self.manager.UnregisterAdvertisement(AD, reply_handler=done, error_handler=self.failed)
-
-    @dbus.service.method("org.freedesktop.DBus.ObjectManager", out_signature="a{oa{sa{sv}}}")
-    def GetManagedObjects(self):
-        return {SERVICE: {self.service.interface: self.service.values}, CHAR: {GATT: self.code.values}}

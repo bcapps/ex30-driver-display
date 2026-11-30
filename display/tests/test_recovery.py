@@ -1,3 +1,4 @@
+import hmac
 import tempfile
 import unittest
 from pathlib import Path
@@ -35,33 +36,45 @@ class RepairCodeTests(unittest.TestCase):
             interface.return_value.GetAll.return_value = {"Address": car}
             self.assertEqual(Receiver.peer(receiver, "/device", receiver.bluez)[0], car)
 
-    def test_only_the_requesting_peer_can_use_the_on_screen_code_once(self):
+    def test_one_screen_code_per_session_and_explicit_acceptance(self):
+        address = bytes.fromhex("001122334455")
+        session = b"abc"
         challenge = RepairCode()
-        self.assertTrue(challenge.show("car"))
-        digits = challenge.visible
-        self.assertEqual(len(digits), 6)
-        self.assertFalse(challenge.show("other"))
-        self.assertFalse(challenge.accept("other", digits.encode()))
-        self.assertTrue(challenge.show("car"))
-        self.assertEqual(challenge.visible, digits)
-        self.assertTrue(challenge.accept("car", digits.encode()))
-        self.assertFalse(challenge.accept("car", digits.encode()))
+        challenge.receive(address, address + session)
+        code = challenge.visible
+        self.assertRegex(code, r"^[0-9]{6}$")
+        self.assertEqual(challenge.reply, session + bytes([0]))
+        challenge.receive(address, address + b"xyz")
+        self.assertEqual(challenge.visible, code)
+        header = session + bytes([1])
+        proof = hmac.digest(code.encode("ascii"), address + header, "sha256")[:6]
+        self.assertFalse(challenge.receive(address, b"xyz" + header[3:] + proof))
+        self.assertTrue(challenge.receive(address, header + proof))
+        self.assertEqual(challenge.reply, session + bytes([4]))
+        self.assertFalse(challenge.receive(address, header + proof))
         self.assertFalse(challenge.visible)
 
-    def test_expiry_and_attempt_budget_survive_repeated_reads(self):
+    def test_repeated_broadcasts_consume_only_one_attempt_and_lock_expires(self):
+        address = bytes.fromhex("001122334455")
+        session = b"abc"
         challenge = RepairCode()
         with patch("recovery.time.monotonic", return_value=10):
-            self.assertTrue(challenge.show("car"))
-            for _ in range(3):
-                self.assertFalse(challenge.accept("car", b"invalid"))
+            challenge.receive(address, bytes(6) + session)
             self.assertFalse(challenge.visible)
-            self.assertFalse(challenge.show("car"))
-            self.assertFalse(challenge.show("other"))
+            challenge.receive(address, address + session)
+            for attempt in range(1, 4):
+                wrong = session + bytes([attempt]) + bytes(6)
+                for _ in range(5):
+                    self.assertFalse(challenge.receive(address, wrong))
+                self.assertEqual(challenge.reply, session + bytes([attempt]))
+            self.assertFalse(challenge.visible)
+            challenge.receive(address, address + b"xyz")
+            self.assertEqual(challenge.reply, session + bytes([3]))
         with patch("recovery.time.monotonic", return_value=131):
-            self.assertTrue(challenge.show("other"))
-            digits = challenge.visible
-        with patch("recovery.time.monotonic", return_value=252):
-            self.assertFalse(challenge.accept("other", digits.encode()))
+            self.assertFalse(challenge.reply)
+            challenge.receive(address, address + b"xyz")
+            self.assertTrue(challenge.visible)
+            self.assertEqual(challenge.reply, b"xyz" + bytes([0]))
 
 
 class RepairBootTests(unittest.TestCase):
