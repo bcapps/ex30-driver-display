@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch for a screen-confirmed Bluetooth re-pair
+
+[Path]
+PathExists=/run/ex30-display/request-repair
+
+[Install]
+WantedBy=multi-user.target

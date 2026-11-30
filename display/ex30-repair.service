@@ -1,0 +1,16 @@
+[Unit]
+Description=Prepare the EX30 display for Bluetooth re-pairing
+After=local-fs.target
+Before=ex30-display.service ex30-protect-storage.path
+ConditionPathExists=|/run/ex30-display/request-repair
+ConditionPathExists=|/boot/firmware/ex30-repair-pending
+ConditionPathExists=|/boot/ex30-repair-pending
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -EsB /opt/ex30-display/repair_storage.py
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

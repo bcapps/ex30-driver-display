@@ -8,6 +8,7 @@ import cairo
 import dbus
 import dbus.service
 from gi.repository import GLib
+from recovery import RecoveryService, RepairCode
 
 SERVICE = "9e457bc1-0291-4dcb-8427-919da22db81f"
 PATH = "/com/bcapps/EX30Display"
@@ -31,14 +32,21 @@ class Receiver(dbus.service.Object):
         self.link = None
         self.device = None
         self.watch = None
+        self.recovery = None
+        self.code = RepairCode()
+        self.restarting = False
+        self.repair_window = False
+        self.shown_code = ""
         self.open_until = time.monotonic() + WINDOW
         root = bus.get_object(BLUEZ, "/")
         objects = dbus.Interface(root, "org.freedesktop.DBus.ObjectManager").GetManagedObjects()
         adapter_path = next((p for p, interfaces in objects.items() if ADAPTER in interfaces), None)
         if not adapter_path:
             raise RuntimeError("Waiting for Bluetooth adapter")
-        self.adapter = dbus.Interface(bus.get_object(BLUEZ, adapter_path), PROPS)
-        suffix = str(objects[adapter_path][ADAPTER]["Address"]).replace(":", "")[-4:]
+        self.controller = bus.get_object(BLUEZ, adapter_path)
+        self.adapter = dbus.Interface(self.controller, PROPS)
+        self.address = str(objects[adapter_path][ADAPTER]["Address"])
+        suffix = self.address.replace(":", "")[-4:]
         self.name = "EX30 Display " + suffix
         self.adapter.Set(ADAPTER, "Powered", dbus.Boolean(True))
         self.adapter.Set(ADAPTER, "Alias", self.name)
@@ -53,6 +61,16 @@ class Receiver(dbus.service.Object):
         self.adapter.Set(ADAPTER, "PairableTimeout", dbus.UInt32(WINDOW))
         self.adapter.Set(ADAPTER, "DiscoverableTimeout", dbus.UInt32(WINDOW))
         self.pairable(self.owner is None)
+        if self.owner:
+            self.enable_recovery()
+            if Path("/run/ex30-repair-ready").exists():
+                opened = Path(os.environ["RUNTIME_DIRECTORY"]) / "repair-opened"
+                if not opened.exists():
+                    self.open_repair()
+                    opened.touch()
+                elif not any(v.get(DEVICE, {}).get("Address") == self.owner and
+                             v[DEVICE].get("Paired") for v in objects.values()):
+                    self.start_window()
         bus.add_signal_receiver(self.daemon_changed, signal_name="NameOwnerChanged",
                                 dbus_interface="org.freedesktop.DBus", arg0=BLUEZ)
         GLib.timeout_add(250, self.tick)
@@ -65,11 +83,58 @@ class Receiver(dbus.service.Object):
 
     @property
     def waiting(self):
+        if self.restarting:
+            return "Restarting to re-pair"
+        if self.code.visible:
+            return "Re-pair code  " + self.code.visible
+        if self.repair_window and time.monotonic() < self.open_until:
+            return "Select " + self.name + " in the car"
         if self.owner:
             return "Waiting for car"
         if time.monotonic() < self.open_until:
             return "Select " + self.name + " in the car"
         return "Restart display to pair"
+
+    def enable_recovery(self):
+        self.recovery = RecoveryService(self.bus, self.controller, self)
+
+    def can_repair(self):
+        return bool(self.owner and not self.link and not self.restarting and not self.repair_window)
+
+    def request_repair(self):
+        self.restarting = True
+        self.redraw()
+        # Let BlueZ acknowledge the write before removing a dual-mode device or rebooting.
+        def prepare():
+            try:
+                if Path("/etc/systemd/system/ex30-repair.path").exists():
+                    (Path(os.environ["RUNTIME_DIRECTORY"]) / "request-repair").touch()
+                else:
+                    self.open_repair()
+                    self.restarting = False
+            except (OSError, dbus.DBusException) as error:
+                print("Could not prepare re-pairing:", error, flush=True)
+                self.restarting = False
+            self.redraw()
+            return False
+        GLib.timeout_add(900, prepare)
+
+    def start_window(self):
+        self.repair_window = True
+        self.open_until = time.monotonic() + WINDOW
+        self.pairable(True)
+        self.recovery.update()
+        self.redraw()
+
+    def open_repair(self):
+        # Drop only the saved car's bond. Other peers cannot claim this window.
+        objects = dbus.Interface(self.bus.get_object(BLUEZ, "/"),
+                                 "org.freedesktop.DBus.ObjectManager").GetManagedObjects()
+        for path, interfaces in objects.items():
+            device = interfaces.get(DEVICE, {})
+            if device.get("Address") == self.owner and device.get("Adapter") == self.controller.object_path:
+                dbus.Interface(self.controller, ADAPTER).RemoveDevice(path)
+        self.start_window()
 
     def pairable(self, enable):
         for setting in ("Pairable", "Discoverable"):
@@ -115,17 +180,24 @@ class Receiver(dbus.service.Object):
     @dbus.service.method(PROFILE, in_signature="oha{sv}", out_signature="", sender_keyword="sender")
     def NewConnection(self, device, fd, properties, sender=None):
         address, props = self.peer(device, sender)
-        if self.link or not props.get("Paired"):
+        if self.link or self.restarting or not props.get("Paired"):
             raise Rejected("Expected a bonded car and an idle display")
         if not self.owner:
             temp = self.owner_file.with_suffix(".tmp")
             temp.write_text(address + "\n")
             temp.replace(self.owner_file)
             self.owner = address
+        if self.repair_window:
+            os.sync()
+        if self.repair_window or self.open_until:
+            self.repair_window = False
             self.pairable(False)
+        self.code = RepairCode()
         self.device = device
         self.link = socket.socket(fileno=fd.take())
         self.link.setblocking(False)
+        if self.recovery:
+            self.recovery.update()
         self.stream.reset()
         self.watch = GLib.io_add_watch(self.link.fileno(), GLib.PRIORITY_DEFAULT,
                                        GLib.IO_IN | GLib.IO_ERR | GLib.IO_HUP, self.read)
@@ -166,14 +238,24 @@ class Receiver(dbus.service.Object):
             self.link.close()
         self.link = self.device = None
         self.stream.reset()
+        if self.owner and not self.recovery:
+            self.enable_recovery()
+        elif self.recovery:
+            self.recovery.update()
         self.redraw()
 
     def tick(self):
+        if self.code.visible != self.shown_code:
+            self.shown_code = self.code.visible
+            self.redraw()
         if self.link and time.monotonic() >= self.stream.deadline:
             self.disconnect()
         elif self.open_until and time.monotonic() >= self.open_until:
             self.open_until = 0
-            if not self.owner:
+            if not self.owner or self.repair_window:
+                self.repair_window = False
+                if self.recovery:
+                    self.recovery.update()
                 self.redraw()
         return True
 

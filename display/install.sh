@@ -29,14 +29,14 @@ fi
 # Raspberry Pi OS seatd grants socket access to the video group.
 usermod -aG video,render,bluetooth ex30-display
 install -d /opt/ex30-display
-install -m 644 app.py bluez.py cluster.py stream.py /opt/ex30-display/
+install -m 644 app.py bluez.py cluster.py recovery.py stream.py /opt/ex30-display/
 install -m 644 ex30-display.service /etc/systemd/system/
 if "$protect_card"
 then
     # Install the initramfs hook while internet is available, before pairing in the car.
     apt-get install -y overlayroot
-    install -m 644 protect_storage.py /opt/ex30-display/
-    install -m 644 ex30-protect-storage.path ex30-protect-storage.service /etc/systemd/system/
+    install -m 644 protect_storage.py repair_storage.py /opt/ex30-display/
+    install -m 644 ex30-protect-storage.path ex30-protect-storage.service ex30-repair.path ex30-repair.service /etc/systemd/system/
 fi
 systemctl daemon-reload
 systemctl enable ex30-display.service
@@ -44,4 +44,5 @@ systemctl restart ex30-display.service
 if "$protect_card"
 then
     systemctl enable --now ex30-protect-storage.path
+    systemctl enable --now ex30-repair.service ex30-repair.path
 fi

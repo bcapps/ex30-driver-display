@@ -33,7 +33,10 @@ def configured(query):
 def protect():
     if not bond_saved():
         raise SystemExit("Waiting for the saved car's Bluetooth Classic bond")
+    stage_protection()
 
+
+def stage_protection():
     # Make the bond and boot partition setting durable before enabling the RAM overlay.
     for query, action in (
         ("get_bootro_conf", "enable_bootro"),

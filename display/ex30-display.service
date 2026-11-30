@@ -9,6 +9,7 @@ User=ex30-display
 StateDirectory=ex30-display
 StateDirectoryMode=0700
 RuntimeDirectory=ex30-display
+RuntimeDirectoryPreserve=yes
 RuntimeDirectoryMode=0700
 Environment=XDG_RUNTIME_DIR=/run/ex30-display
 Environment=LIBSEAT_BACKEND=seatd
