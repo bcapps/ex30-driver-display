@@ -1,0 +1,13 @@
+[Unit]
+Description=Protect the paired EX30 display's SD card
+ConditionPathExists=/var/lib/ex30-display/car
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=30s
+TimeoutStartSec=2min
+ExecStart=/usr/bin/python3 -IB /opt/ex30-display/protect_storage.py
+ExecStartPost=/usr/bin/systemctl --no-reload disable ex30-protect-storage.path
+ExecStartPost=/usr/bin/sync

@@ -6,6 +6,17 @@ then
     exec sudo sh ./install.sh
 fi
 
+protect_card=false
+if [ -x /usr/bin/raspi-config ] && ( [ -f /boot/firmware/config.txt ] || [ -f /boot/config.txt ] )
+then
+    protect_card=true
+    if [ "$(findmnt -n -o FSTYPE /)" = overlay ] || [ "$(raspi-config nonint get_bootro_now)" = 0 ]
+    then
+        echo "Make the root and boot partitions writable before updating. See SETUP.md." >&2
+        exit 1
+    fi
+fi
+
 apt-get update
 apt-get install -y bluez rfkill cage seatd python3-dbus python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0 fonts-dejavu-core
 systemctl enable --now bluetooth.service seatd.service
@@ -20,6 +31,17 @@ usermod -aG video,render,bluetooth ex30-display
 install -d /opt/ex30-display
 install -m 644 app.py bluez.py cluster.py stream.py /opt/ex30-display/
 install -m 644 ex30-display.service /etc/systemd/system/
+if "$protect_card"
+then
+    # Install the initramfs hook while internet is available, before pairing in the car.
+    apt-get install -y overlayroot
+    install -m 644 protect_storage.py /opt/ex30-display/
+    install -m 644 ex30-protect-storage.path ex30-protect-storage.service /etc/systemd/system/
+fi
 systemctl daemon-reload
 systemctl enable ex30-display.service
 systemctl restart ex30-display.service
+if "$protect_card"
+then
+    systemctl enable --now ex30-protect-storage.path
+fi

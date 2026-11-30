@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for the first paired EX30 display connection
+ConditionKernelCommandLine=!overlayroot=tmpfs
+
+[Path]
+PathExists=/var/lib/ex30-display/car
+
+[Install]
+WantedBy=multi-user.target

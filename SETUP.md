@@ -37,6 +37,8 @@ A retail EX30 needs an installation channel Volvo permits. This fork has no Goog
 2. Approve the permissions Android shows. Android can group vehicle speed under location, energy under car information and Bluetooth under nearby devices. On cars that offer exterior-light or mileage access, you can grant each to enable the turn arrows or welcome odometer. Pairing works if you decline either.
 3. Select the exact name displayed on your Pi, then tap **Pair** in Android’s system dialog. There is no code to enter. The Pi saves the first bonded car that connects to its display service.
 
+On Raspberry Pi OS, the first connection also prepares the SD card for power loss. Once the car address and its Bluetooth Classic bond are on disk, the Pi automatically configures a read-only boot partition and a RAM overlay for the system. The display keeps running. Keep power connected while these settings are saved. The first session still uses writable storage. Protection takes effect at the next normal boot with the pairing already saved.
+
 On later trips, the app connects to that display in the background. It closes the connection when the EX30 indicates the driver has left or its screen turns off. A connected charge port keeps the link active. If port status is unavailable, an explicit charging, target-reached or charging-fault state also keeps the link active. After a head-unit reboot the service starts on the normal Android boot broadcast for the user. Force-stopping the Android app requires opening it again.
 
 ## Checking the display
@@ -48,12 +50,19 @@ journalctl -b -u ex30-display
 
 **Waiting for car** means the saved car is disconnected or its readings have stopped. **Restart display to pair** means the initial pairing window expired. A live dash in the speed position can also mean the car has withheld the speed property or its permission.
 
-To pair a replacement car, forget the display in the old car’s Bluetooth settings. On the Pi, stop the kiosk, remove the old bond and clear the stored car address, then restart the kiosk.
+During initial setup, `journalctl -b -u ex30-protect-storage` reports when protection is configured. After restarting, `findmnt -no FSTYPE /` should show `overlay`. Both `findmnt -no OPTIONS /media/root-ro` (the underlying SD filesystem) and `findmnt -no OPTIONS /boot/firmware` should include `ro`. Use the stock kernel mount options. A custom `rw` argument in `cmdline.txt` leaves the underlying filesystem writable.
+
+## Updates and replacement pairing
+
+To save changes on a protected Pi, run `sudo raspi-config nonint disable_overlayfs` and reboot into the writable system. For package or software updates, also run `sudo raspi-config nonint disable_bootro` on that writable boot and reboot again. Rerun the display installer after updating to restore protection for the saved car.
+
+To pair a replacement car, forget the display in the old car’s Bluetooth settings. On the Pi’s writable system, clear the old pairing and rearm automatic protection before connecting the new car.
 
 ```sh
-sudo systemctl stop ex30-display
+sudo systemctl stop ex30-protect-storage.path ex30-protect-storage.service ex30-display
 sudo bluetoothctl remove "$(sudo cat /var/lib/ex30-display/car)"
 sudo rm /var/lib/ex30-display/car
+sudo systemctl enable --now ex30-protect-storage.path
 sudo systemctl start ex30-display
 ```
 
