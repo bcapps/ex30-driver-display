@@ -19,7 +19,7 @@ For these captures, a local Android test build loaded the three Novum faces from
 2. Open **EX30 Driver Display** on the parked car and tap **Find display**. Grant the vehicle and Nearby devices permissions Android requests.
 3. Select the **EX30 Display** name shown on the Pi and approve Android’s pairing dialog. The Pi needs only its screen. Subsequent trips reuse the saved bond. On Raspberry Pi OS, the first connection also prepares the SD card for read-only operation starting at the next boot.
 
-If the car loses its Bluetooth pairing, tap **Re-pair display** while parked. A one-time code on the Pi lets the app reopen pairing for that car. [Re-pair from the car](SETUP.md#re-pair-from-the-car)
+After the first pairing, **Re-pair display** lets you recover the connection with a one-time code shown on the Pi. If you reinstall the app, **Find display** can also locate a Pi that remembers its pairing. [Re-pair from the car](SETUP.md#re-pair-from-the-car)
 
 No Wi-Fi password, camera, OBD adapter or internet connection is needed for the drive. This fork has its own Android application ID. See the installation and build steps, including retail installation availability. [Setup guide](SETUP.md)
 

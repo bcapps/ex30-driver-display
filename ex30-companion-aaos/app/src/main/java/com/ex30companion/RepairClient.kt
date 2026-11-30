@@ -68,7 +68,6 @@ class RepairClient(private val adapter: BluetoothAdapter, private val ui: Listen
 
     fun search() {
         close()
-        if (adapter.bluetoothLeAdvertiser == null) return fail(R.string.no_ble)
         if (startScan()) main.postDelayed(endScan, 15_000)
     }
 

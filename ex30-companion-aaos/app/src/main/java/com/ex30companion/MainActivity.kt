@@ -16,11 +16,13 @@ import android.os.Bundle
 import android.provider.Settings
 import android.text.InputFilter
 import android.text.InputType
+import android.widget.Button
 import android.widget.EditText
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import com.ex30companion.databinding.ActivityMainBinding
 import com.ex30companion.databinding.DisplayChoiceBinding
 
@@ -29,7 +31,7 @@ import com.ex30companion.databinding.DisplayChoiceBinding
 class MainActivity : AppCompatActivity(), RepairClient.Listener {
     private lateinit var ui: ActivityMainBinding
     private val adapter get() = getSystemService(BluetoothManager::class.java).adapter
-    private val listed = mutableSetOf<String>()
+    private val listed = mutableMapOf<String, Button>()
     private var pending: String? = null
     private var searching = false
     private var repairing = false
@@ -40,9 +42,9 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
     private val permissions = listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
 
     private val requestAccess = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (hasBluetoothAccess() && (!repairing ||
-                checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED)) {
-            startSearch()
+        if (hasBluetoothAccess() && (!repairing || canAdvertise())) {
+            val selected = repairTarget
+            if (selected == null) startSearch() else adapter?.getRemoteDevice(selected)?.let(::requestCode)
         } else ui.status.setText(R.string.nearby_required)
     }
     private val enableRadio = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -68,15 +70,7 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
                         repair?.pairClassic(device)
                     }
                 }
-                BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> if (searching) {
-                    searching = false
-                    ui.find.isEnabled = true
-                    ui.status.setText(when {
-                        pairAfterRestart -> R.string.repair_pair_failed
-                        listed.isEmpty() -> R.string.none_found
-                        else -> R.string.select_display
-                    })
-                }
+                BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> if (searching) finishDiscovery()
                 BluetoothDevice.ACTION_BOND_STATE_CHANGED -> if (device != null && device.address == pending) {
                     when (device.bondState) {
                         BluetoothDevice.BOND_BONDED -> select(device)
@@ -95,6 +89,7 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         super.onCreate(savedInstanceState)
         ui = ActivityMainBinding.inflate(layoutInflater)
         setContentView(ui.root)
+        repair = adapter?.let { RepairClient(it, this) }
         pending = savedInstanceState?.getString("pairing")
         repairing = savedInstanceState?.getBoolean("repairing") == true
         repairTarget = savedInstanceState?.getString("repairTarget")
@@ -109,7 +104,6 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         ui.find.setOnClickListener {
             if (pairAfterRestart && hasBluetoothAccess()) {
                 val radio = adapter ?: return@setOnClickListener
-                repair = RepairClient(radio, this)
                 // Wait for the selected Pi to be back in Classic pairing mode after its restart.
                 searching = radio.isDiscovering || radio.startDiscovery()
                 ui.find.isEnabled = !searching
@@ -154,6 +148,9 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
 
     private fun hasBluetoothAccess() = permissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
+    private fun canAdvertise() = checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) ==
+        PackageManager.PERMISSION_GRANTED
+
     private fun isRuntimePermission(name: String): Boolean = try {
         packageManager.getPermissionInfo(name, 0).protection == PermissionInfo.PROTECTION_DANGEROUS
     } catch (_: PackageManager.NameNotFoundException) {
@@ -173,22 +170,36 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
             searching = false
             if (radio.isDiscovering) radio.cancelDiscovery()
             ui.find.isEnabled = true
-            if (!packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) return failed(R.string.no_ble)
+            if (!packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE) ||
+                radio.bluetoothLeAdvertiser == null) return failed(R.string.no_ble)
             val saved = BridgeSettings.address(this)
             val old = radio.bondedDevices.firstOrNull { it.address == (repairTarget ?: saved) }
             if (old != null) return forgetFirst(old)
             ui.status.setText(R.string.repair_search)
-            repair = RepairClient(radio, this).also { it.search() }
+            repair?.search()
             return
         }
         radio.bondedDevices.forEach(::listDevice)
         searching = radio.isDiscovering || radio.startDiscovery()
-        ui.find.isEnabled = !searching
+        if (searching) {
+            ui.find.isEnabled = false
+            ui.status.setText(R.string.searching)
+        } else finishDiscovery(R.string.search_failed)
+    }
+
+    private fun finishDiscovery(emptyMessage: Int = R.string.none_found) {
+        searching = false
+        ui.find.isEnabled = true
+        if (pairAfterRestart) return ui.status.setText(R.string.repair_pair_failed)
+        // After a reinstall the Pi can be the only device that remembers the pairing.
+        val lookForRecovery = BridgeSettings.address(this) == null &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)
         ui.status.setText(when {
-            searching -> R.string.searching
             listed.isNotEmpty() -> R.string.select_display
-            else -> R.string.search_failed
+            lookForRecovery -> R.string.searching
+            else -> emptyMessage
         })
+        if (lookForRecovery) repair?.search()
     }
 
     private fun listDevice(device: BluetoothDevice) {
@@ -201,27 +212,50 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         name?.startsWith(BridgeSettings.DISPLAY_NAME + " ") == true
 
     private fun choice(device: BluetoothDevice, name: String, action: () -> Unit) {
-        if (!listed.add(device.address)) return
-        val choice = DisplayChoiceBinding.inflate(layoutInflater, ui.devices, false).root
+        val existing = listed[device.address]
+        if (existing?.text == name) return
+        val choice = existing ?: DisplayChoiceBinding.inflate(layoutInflater, ui.devices, false).root.also {
+            listed[device.address] = it
+            ui.devices.addView(it)
+        }
         choice.text = name
         choice.setOnClickListener { action() }
-        ui.devices.addView(choice)
+        ui.status.setText(R.string.select_display)
     }
 
-    override fun found(device: BluetoothDevice, name: String) = choice(device, name) {
-        ui.devices.removeAllViews()
-        if (device.bondState == BluetoothDevice.BOND_BONDED) {
-            if (device.address == BridgeSettings.address(this) || isDisplay(device.name)) forgetFirst(device)
-            else failed(R.string.repair_failed)
-        } else {
-            repairTarget = device.address
+    override fun found(device: BluetoothDevice, name: String) {
+        if (!repairing && device.bondState == BluetoothDevice.BOND_BONDED) {
+            listDevice(device)
+            return
+        }
+        val label = if (repairing) name else getString(R.string.repair_named_display, name)
+        choice(device, label) {
+            ui.devices.removeAllViews()
+            repairing = true
+            if (device.bondState == BluetoothDevice.BOND_BONDED) {
+                if (device.address == BridgeSettings.address(this) || isDisplay(device.name)) forgetFirst(device)
+                else failed(R.string.repair_failed)
+            } else requestCode(device)
+        }
+    }
+
+    private fun requestCode(device: BluetoothDevice) {
+        repairTarget = device.address
+        if (canAdvertise()) {
             ui.status.setText(R.string.repair_read_code)
             repair?.connect(device)
+        } else {
+            repair?.close()
+            requestAccess.launch(arrayOf(Manifest.permission.BLUETOOTH_ADVERTISE))
         }
     }
 
     override fun scanFinished() {
-        ui.status.setText(if (listed.isEmpty()) R.string.no_repair_display else R.string.select_display)
+        ui.status.setText(when {
+            listed.isNotEmpty() -> R.string.select_display
+            repairing -> R.string.no_repair_display
+            else -> R.string.none_found
+        })
     }
 
     private fun forgetFirst(device: BluetoothDevice) {
@@ -272,6 +306,7 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         ui.status.setText(R.string.repair_accepted)
         ui.find.setText(R.string.pair_display)
         ui.find.isEnabled = true
+        ui.repair.isVisible = true
     }
 
     override fun paired(device: BluetoothDevice) = select(device)
@@ -279,12 +314,13 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
     override fun failed(message: Int) {
         repair?.close()
         dialog?.dismiss()
-        ui.status.setText(message)
+        if (repairing) ui.status.setText(message) else scanFinished()
         ui.find.isEnabled = true
     }
 
     private fun pair(device: BluetoothDevice) {
         searching = false
+        repair?.close()
         adapter?.cancelDiscovery()
         ui.devices.removeAllViews()
         if (device.bondState == BluetoothDevice.BOND_BONDED) {
@@ -316,14 +352,13 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
     private fun showSelected() {
         ui.find.isEnabled = true
         val address = BridgeSettings.address(this)
-        if (address != null && hasBluetoothAccess()) {
-            val device = adapter?.bondedDevices?.firstOrNull { it.address == address }
-            if (device != null) {
-                ui.status.text = getString(R.string.saved_display, device.name ?: BridgeSettings.DISPLAY_NAME)
-                return
-            }
-        }
-        ui.status.setText(R.string.setup_hint)
+        ui.repair.isVisible = address != null
+        if (address == null || !hasBluetoothAccess()) return ui.status.setText(R.string.setup_hint)
+        val radio = adapter
+        if (radio?.isEnabled != true) return ui.status.setText(R.string.bluetooth_off)
+        val device = radio.bondedDevices.firstOrNull { it.address == address }
+        ui.status.text = if (device == null) getString(R.string.repair_saved_display)
+            else getString(R.string.saved_display, device.name ?: BridgeSettings.DISPLAY_NAME)
     }
 
     override fun onDestroy() {

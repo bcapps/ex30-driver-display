@@ -43,10 +43,12 @@ On later trips, the app connects to that display in the background. It closes th
 
 ## Re-pair from the car
 
-A dropped connection reconnects automatically. If only the app was reinstalled, use **Find display** to select the existing pairing. When the car and Pi need a fresh Bluetooth key, park the car and leave the Pi powered.
+A dropped connection reconnects automatically. After the first pairing, the setup screen offers **Re-pair display**. When the car and Pi need a fresh Bluetooth key, park the car and leave the Pi powered.
 
-1. Tap **Re-pair display**. If the car still lists the Pi, the app opens Bluetooth settings so you can forget that display. Return to the app afterward.
-2. Select your Pi and enter the six digits from its screen on the car’s touchscreen. If you mistype the code, you can correct it there. The code lasts two minutes. After three incorrect attempts, wait until it expires and start again.
+If you reinstalled the app, tap **Find display**. Select the existing pairing to reconnect if Android remembers it. If only the Pi remembers the pairing, select **Re-pair EX30 Display** with your Pi’s four-character identifier and continue at step 2.
+
+1. Tap **Re-pair display**. If the car still lists the Pi, follow the prompt to forget it in Bluetooth settings and return to the app. Select your Pi from the search results.
+2. Enter the six digits from the Pi’s screen on the car’s touchscreen. If you mistype the code, you can correct it there. The code lasts two minutes. After three incorrect attempts, wait until it expires and start again.
 3. Raspberry Pi OS restarts the display. When the Pi says **Select EX30 Display**, tap **Pair display** in the app and approve Android’s pairing request. Android may put the request in notifications. The Pi gives the saved car three minutes to pair. If the window expires, start **Re-pair display** again.
 
 Recovery requires Bluetooth Low Energy scanning and broadcasting on both devices. The Pi listens while it is waiting for its saved car. The short broadcasts work even when the car has forgotten its Bluetooth Classic key. Only the Pi shows the code. The Pi accepts the new Classic pairing from the same car radio. The recovery boot saves the new key to the SD card. The following boot restores read-only operation, including if you abandon recovery. Keep power connected through pairing.
