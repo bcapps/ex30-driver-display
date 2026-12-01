@@ -16,7 +16,7 @@ Each subsequent frame has type `state` and a complete `fields` object. This samp
 
 Missing fields clear the previous value. Numeric fields carry m/s, metres, Wh or mW as described in the property table. The selected gear is a letter. Switches are booleans. A positive normalized power value means charging or regeneration. [Field sources](../docs/properties.md) · [Android wire mapping](../app/src/main/java/com/ex30companion/WireFieldMapper.kt)
 
-`charge_state` carries `idle`, `charging`, `full` or `fault` when the car reports a known state. `charge_port_connected` reports the cable independently, `charge_target_pct` is the selected limit, and `charge_seconds_remaining` is the estimated time remaining. Each field is optional.
+`charge_state` carries `idle`, `charging`, `full` or `fault` when the car reports a known state. `charge_port_connected` reports the cable independently, `charge_target_pct` is the selected limit, and `charge_seconds_remaining` is the estimated time remaining. Each field is optional. Unplugging clears the previous time estimate. If the car supplies only charge state, leaving the charging state also clears it.
 
 `pack_temp_c` is the average traction-battery temperature in degrees Celsius. `battery_low` carries the vehicle’s low-energy flag. Each field is omitted when its reading is unavailable.
 
