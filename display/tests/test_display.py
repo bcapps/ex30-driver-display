@@ -37,6 +37,16 @@ def lettering_frame(sign_height=91, sign_descent=2):
 
 
 class InstrumentTests(unittest.TestCase):
+    def test_pairing_shows_only_the_instruction_and_advertised_name(self):
+        for dark in (True, False):
+            with self.subTest(dark=dark), patch("cluster.paint_text", wraps=cluster.paint_text) as paint:
+                cluster.draw(canvas(), 960, 240, {}, dark=dark, message=cluster.PairingPrompt("EX30 Display A1B2"))
+                instruction, name = paint.call_args_list
+                self.assertEqual(instruction.args[1], "In the car, select")
+                self.assertEqual(name.args[1], "EX30 Display A1B2")
+                self.assertGreater(name.args[4], instruction.args[4])
+                self.assertEqual(name.kwargs["weight"], 1)
+
     def test_speed_ink_on_wide_and_tall_screens(self):
         face = cluster.Lettering(lettering_frame())
         self.assertEqual(face.zero_ink, (113, 154, 4))

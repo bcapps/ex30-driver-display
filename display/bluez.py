@@ -8,6 +8,7 @@ import cairo
 import dbus
 import dbus.service
 from gi.repository import GLib
+from cluster import PairingPrompt
 from recovery import RecoveryService, RepairCode
 
 SERVICE = "9e457bc1-0291-4dcb-8427-919da22db81f"
@@ -87,12 +88,10 @@ class Receiver(dbus.service.Object):
             return "Restarting to re-pair"
         if self.code.visible:
             return "Re-pair code  " + self.code.visible
-        if self.repair_window and time.monotonic() < self.open_until:
-            return "Select " + self.name + " in the car"
+        if (not self.owner or self.repair_window) and time.monotonic() < self.open_until:
+            return PairingPrompt(self.name)
         if self.owner:
             return "Waiting for car"
-        if time.monotonic() < self.open_until:
-            return "Select " + self.name + " in the car"
         return "Restart display to pair"
 
     def enable_recovery(self):

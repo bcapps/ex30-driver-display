@@ -41,6 +41,10 @@ def set_color(ctx, color, alpha=1):
     ctx.set_source_rgba(*(int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)), alpha)
 
 
+class PairingPrompt(NamedTuple):
+    device_name: str
+
+
 class Glyph(NamedTuple):
     x: int
     y: int
@@ -543,7 +547,7 @@ def fade(ctx, opacity, painter, *args):
 
 
 def draw(ctx, width, height, fields, lettering=None, *, dark=False, message="", transition=None):
-    bg, _, secondary, _, brake, green = NIGHT if dark else DAY
+    bg, ink, secondary, _, brake, green = NIGHT if dark else DAY
     mode = display_mode(fields)
     progress = transition.progress(mode, fields) if transition else 1
     if mode in CHARGE_TITLES and not dark:
@@ -556,6 +560,11 @@ def draw(ctx, width, height, fields, lettering=None, *, dark=False, message="", 
     ctx.save()
     ctx.translate((width - WIDTH * scale) / 2, (height - HEIGHT * scale) / 2)
     ctx.scale(scale, scale)
+    if isinstance(message, PairingPrompt):
+        paint_text(ctx, "In the car, select", WIDTH / 2, HEIGHT / 2 - 20, 38, secondary, align=0.5)
+        paint_text(ctx, message.device_name, WIDTH / 2, HEIGHT / 2 + 64, 72, ink, weight=1, align=0.5)
+        ctx.restore()
+        return False
     face_height = min(height / scale, WIDTH / 4)
     if mode in CHARGE_TITLES:
         fade(ctx, progress, paint_charging, fields, lettering, face_height, dark, mode)
