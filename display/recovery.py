@@ -72,7 +72,7 @@ class RecoveryService(dbus.service.Object):
                                 signal_name="InterfacesAdded", bus_name=BLUEZ)
         bus.add_signal_receiver(self.changed, dbus_interface=PROPS, signal_name="PropertiesChanged",
                                 bus_name=BLUEZ, path_keyword="path")
-        self.update()
+        # Receiver.tick starts recovery discovery after the UI event loop is running.
 
     def added(self, path, interfaces):
         self.changed(BLUEZ + ".Device1", interfaces.get(BLUEZ + ".Device1", {}), (), path)

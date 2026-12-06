@@ -8,7 +8,7 @@ import cairo
 import dbus
 import dbus.service
 from gi.repository import GLib
-from cluster import PairingPrompt
+from cluster import PairingPrompt, WAITING_FOR_CAR
 from recovery import RecoveryService, RepairCode
 
 SERVICE = "9e457bc1-0291-4dcb-8427-919da22db81f"
@@ -91,7 +91,7 @@ class Receiver(dbus.service.Object):
         if (not self.owner or self.repair_window) and time.monotonic() < self.open_until:
             return PairingPrompt(self.name)
         if self.owner:
-            return "Waiting for car"
+            return WAITING_FOR_CAR
         return "Restart display to pair"
 
     def enable_recovery(self):
@@ -181,6 +181,7 @@ class Receiver(dbus.service.Object):
         address, props = self.peer(device, sender)
         if self.link or self.restarting or not props.get("Paired"):
             raise Rejected("Expected a bonded car and an idle display")
+        print("Bluetooth display connection accepted", flush=True)
         if not self.owner:
             temp = self.owner_file.with_suffix(".tmp")
             temp.write_text(address + "\n")

@@ -18,6 +18,7 @@ NIGHT = ("#2f3744", "#ffffff", "#99a5b3", "#717986", "#ff545b", "#69d99b")
 DIGITS_AND_GEARS = tuple("0123456789PRND")
 READINGS = DIGITS_AND_GEARS + ("km/h", "mph", "m/s", "mi", "km", "m", "%", "–")
 WELCOME_LABELS = ("Hello", "Press the brake and select D or R to start")
+WAITING_FOR_CAR = "Waiting for car"
 CHARGE_TITLES = {"charging": "Charging", "plugged": "Plugged in", "full": "Target reached", "fault": "Charging fault"}
 CAPTIONS = (
     ("Charging", 72), ("Done in", 72), ("h", 72), ("min", 72), ("kW", 72), (".", 72),
@@ -565,6 +566,21 @@ def draw(ctx, width, height, fields, lettering=None, *, dark=False, message="", 
         paint_text(ctx, message.device_name, WIDTH / 2, HEIGHT / 2 + 64, 72, ink, weight=1, align=0.5)
         ctx.restore()
         return False
+    if message == WAITING_FOR_CAR:
+        x, y, radius = WIDTH / 2, HEIGHT / 2 - 32, 28
+        ctx.set_line_width(4)
+        ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+        set_color(ctx, secondary, 0.32)
+        ctx.new_path()
+        ctx.arc(x, y, radius, 0, math.tau)
+        ctx.stroke()
+        start = math.tau * ((time.monotonic() / 1.4) % 1)
+        set_color(ctx, ink)
+        ctx.arc(x, y, radius, start, start + math.tau / 3)
+        ctx.stroke()
+        paint_text(ctx, WAITING_FOR_CAR, x, HEIGHT / 2 + 64, 44, ink, align=0.5)
+        ctx.restore()
+        return True
     face_height = min(height / scale, WIDTH / 4)
     if mode in CHARGE_TITLES:
         fade(ctx, progress, paint_charging, fields, lettering, face_height, dark, mode)

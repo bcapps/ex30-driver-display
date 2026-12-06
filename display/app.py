@@ -22,6 +22,7 @@ def main():
     receiver = Receiver(dbus.SystemBus(), stream, area.queue_draw)
     transition = FaceTransition()
     timer = interval = 0
+    last_live = None
 
     def refresh():
         nonlocal timer, interval
@@ -30,13 +31,19 @@ def main():
         return False
 
     def paint(widget, ctx):
-        nonlocal timer, interval
+        nonlocal timer, interval, last_live
         if not stream.live:
             transition.progress(None)
         animating = draw(ctx, widget.get_allocated_width(), widget.get_allocated_height(), stream.fields,
                          stream.lettering, dark=stream.dark, message="" if stream.live else receiver.waiting,
                          transition=transition if stream.live else None)
-        delay = 16 if animating else 125 if transition.mode == "charging" else 0
+        if last_live != stream.live:
+            print("Live dashboard drawn" if stream.live else "Connection screen drawn", flush=True)
+            last_live = stream.live
+        if animating:
+            delay = 16 if stream.live else 33
+        else:
+            delay = 125 if transition.mode == "charging" else 0
         if delay != interval:
             if timer:
                 GLib.source_remove(timer)

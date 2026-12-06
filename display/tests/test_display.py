@@ -37,6 +37,22 @@ def lettering_frame(sign_height=91, sign_descent=2):
 
 
 class InstrumentTests(unittest.TestCase):
+    def test_waiting_animates_only_the_spinner_until_live_data(self):
+        for dark in (True, False):
+            ctx = canvas()
+            frames = []
+            for now in (0, 0.7):
+                with patch("cluster.time.monotonic", return_value=now), patch("cluster.paint_text", wraps=cluster.paint_text) as text:
+                    self.assertTrue(cluster.draw(ctx, 960, 240, {}, dark=dark, message=cluster.WAITING_FOR_CAR))
+                    self.assertEqual([call.args[1] for call in text.call_args_list], ["Waiting for car"])
+                surface = ctx.get_target()
+                surface.flush()
+                frames.append(bytes(surface.get_data()))
+            label_start = 120 * surface.get_stride()
+            self.assertNotEqual(frames[0][:label_start], frames[1][:label_start])
+            self.assertEqual(frames[0][label_start:], frames[1][label_start:])
+            self.assertFalse(cluster.draw(ctx, 960, 240, {"speed_display_aaos": 0}, dark=dark))
+
     def test_pairing_shows_only_the_instruction_and_advertised_name(self):
         for dark in (True, False):
             with self.subTest(dark=dark), patch("cluster.paint_text", wraps=cluster.paint_text) as paint:

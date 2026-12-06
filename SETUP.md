@@ -64,6 +64,19 @@ journalctl -b -u ex30-display
 
 During initial setup, `journalctl -b -u ex30-protect-storage` reports when protection is configured. After restarting, `findmnt -no FSTYPE /` should show `overlay`. Both `findmnt -no OPTIONS /media/root-ro` (the underlying SD filesystem) and `findmnt -no OPTIONS /boot/firmware` should include `ro`. Use the stock kernel mount options. A custom `rw` argument in `cmdline.txt` leaves the underlying filesystem writable.
 
+### Measuring a cold start
+
+While parked, time three points from plugging in power: the first visible logo, the waiting spinner, and the first live dashboard. If the car connects immediately, the spinner may be skipped. Timing the same Pi on wall power up to the spinner gives a comparison without needing SSH in the car.
+
+On the Pi, these read-only commands show the current boot's service dependencies and the moments the app drew its connection screen, accepted Bluetooth, and drew live data:
+
+```sh
+systemd-analyze critical-chain ex30-display.service
+sudo journalctl -b -u ex30-display.service -o short-monotonic --no-pager
+```
+
+The journal timestamps start on the Pi's boot clock. They don't capture how long the USB port took to supply power or when the monitor first showed pixels. With the RAM overlay, a later boot at home has its own log.
+
 ## Updates and replacement pairing
 
 To save changes on a protected Pi, run `sudo raspi-config nonint disable_overlayfs` and reboot into the writable system. For package or software updates, also run `sudo raspi-config nonint disable_bootro` on that writable boot and reboot again. Rerun the display installer after updating to restore protection for the saved car.
