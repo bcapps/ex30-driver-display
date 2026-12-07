@@ -16,7 +16,7 @@ Environment=XDG_CACHE_HOME=/run/ex30-display/cache
 Environment=LIBSEAT_BACKEND=seatd
 Environment=WLR_LIBINPUT_NO_DEVICES=1
 Environment=GDK_BACKEND=wayland
-ExecStart=/usr/bin/cage -- /usr/bin/python3 -B /opt/ex30-display/app.py
+ExecStart=/bin/sh /opt/ex30-display/start-display.sh
 Restart=always
 RestartSec=3
 

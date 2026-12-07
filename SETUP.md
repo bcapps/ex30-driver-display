@@ -12,7 +12,11 @@ cd ex30-driver-display
 sudo sh display/install.sh
 ```
 
-The installer creates the unprivileged `ex30-display` service user and starts a fullscreen Cage session at boot. The screen shows a name such as **EX30 Display A1B2**. A fresh display is discoverable for three minutes. Restart the display to open a new window if setup takes longer.
+The installer creates the unprivileged `ex30-display` service user. On a single HDMI panel the dashboard uses native KMS when available. Cage and GTK provide a fullscreen fallback. For a panel mounted sideways, set `Environment=EX30_ROTATION=90` in the `[Service]` section of an `ex30-display.service` drop-in. The angle is clockwise and supports 0, 90, 180 or 270 degrees.
+
+On a dedicated Pi that has finished Imager provisioning, you can skip cloud-init on future boots by running `sudo touch /etc/cloud/cloud-init.disabled` on the writable system. Restoring cloud-init requires removing that file on the writable system.
+
+The screen shows a name such as **EX30 Display A1B2**. A fresh display is discoverable for three minutes. Restart the display to open a new window if setup takes longer.
 
 ## Android Automotive
 

@@ -1,0 +1,84 @@
+"""Paint the same instruments and run the same Bluetooth session on either display backend."""
+import math
+import os
+import time
+import traceback
+
+import dbus
+from dbus.mainloop.glib import DBusGMainLoop
+from gi.repository import GLib
+
+from bluez import AdapterNotReady, Receiver
+from cluster import FaceTransition, WAITING_FOR_CAR, draw
+from stream import Stream
+
+
+def frame_painter(redraw, quit_loop):
+    DBusGMainLoop(set_as_default=True)
+    stream = Stream()
+    transition = FaceTransition()
+    receiver = None
+    last_live = None
+    timer = 0
+    rotation = os.environ.get("EX30_ROTATION", "0")
+    if rotation not in ("0", "90", "180", "270"):
+        print(f"Unsupported EX30_ROTATION {rotation!r}. Using 0 degrees.", flush=True)
+        rotation = "0"
+
+    def start_bluetooth():
+        nonlocal receiver
+        try:
+            try:
+                bus = dbus.SystemBus()
+            except dbus.DBusException as error:
+                if error.get_dbus_name() not in ("org.freedesktop.DBus.Error.FileNotFound",
+                                                 "org.freedesktop.DBus.Error.NoServer"):
+                    raise
+                raise AdapterNotReady from error
+            receiver = Receiver(bus, stream, redraw, quit_loop)
+            print("Classic telemetry listener ready", flush=True)
+            redraw()
+        except AdapterNotReady:
+            GLib.timeout_add(250, start_bluetooth)
+        except Exception:
+            traceback.print_exc()
+            quit_loop()
+        return False
+
+    def refresh():
+        nonlocal timer
+        timer = 0
+        redraw()
+        return False
+
+    def paint(ctx, width, height, present=None):
+        nonlocal last_live, timer
+        start = time.monotonic()
+        if not stream.live:
+            transition.progress(None)
+        message = receiver.waiting if receiver else WAITING_FOR_CAR
+        ctx.save()
+        if rotation != "0":
+            ctx.translate(*{"90": (width, 0), "180": (width, height), "270": (0, height)}[rotation])
+            ctx.rotate(math.radians(int(rotation)))
+            if rotation in ("90", "270"):
+                width, height = height, width
+        animating = draw(ctx, width, height, stream.fields, stream.lettering, dark=stream.dark,
+                         message="" if stream.live else message, transition=transition if stream.live else None)
+        ctx.restore()
+        if present:
+            present()
+        if last_live != stream.live:
+            print("Live dashboard drawn" if stream.live else "Connection screen drawn", flush=True)
+            if last_live is None:
+                GLib.idle_add(start_bluetooth)
+            last_live = stream.live
+        if timer:
+            GLib.source_remove(timer)
+            timer = 0
+        if animating or transition.mode == "charging":
+            interval = (16 if stream.live else 33) if animating else 125
+            delay = max(1, interval - int(1000 * (time.monotonic() - start)))
+            timer = GLib.timeout_add(delay, refresh)
+
+    return paint

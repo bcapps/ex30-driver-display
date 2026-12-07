@@ -28,7 +28,7 @@ class AdapterNotReady(Exception):
 
 
 class Receiver(dbus.service.Object):
-    def __init__(self, bus, stream, redraw):
+    def __init__(self, bus, stream, redraw, quit_loop):
         # Wait for BlueZ before exporting any objects or registering the Classic profile.
         try:
             self.bluez = bus.get_name_owner(BLUEZ)
@@ -43,6 +43,7 @@ class Receiver(dbus.service.Object):
             raise AdapterNotReady
         super().__init__(bus, PATH)
         self.bus, self.stream, self.redraw = bus, stream, redraw
+        self.quit_loop = quit_loop
         self.owner_file = Path(os.environ["STATE_DIRECTORY"]) / "car"
         self.owner = self.owner_file.read_text().strip() if self.owner_file.exists() else None
         self.link = None
@@ -89,8 +90,7 @@ class Receiver(dbus.service.Object):
     def daemon_changed(self, name, old, new):
         if old == self.bluez:
             # systemd starts a fresh process to register with the new daemon.
-            from gi.repository import Gtk
-            Gtk.main_quit()
+            self.quit_loop()
 
     @property
     def waiting(self):
