@@ -45,6 +45,13 @@ then
     then
         install -D -m 644 overlayroot-remount.conf /etc/systemd/system/systemd-remount-fs.service.d/ex30-overlayroot.conf
     fi
+    # The stock swap file can exceed the entire RAM overlay on its first write.
+    if [ -x /usr/lib/systemd/system-generators/rpi-swap-generator ] &&
+        swap_settings=$(rpi-systemd-config rpi/swap.conf mechanism Main::Mechanism file File::Path) &&
+        [ -z "$swap_settings" ]
+    then
+        install -D -m 644 ram-swap.conf /etc/rpi/swap.conf.d/20-ex30-display.conf
+    fi
     install -m 644 protect_storage.py repair_storage.py /opt/ex30-display/
     install -m 644 ex30-protect-storage.path ex30-protect-storage.service ex30-repair.path ex30-repair.service /etc/systemd/system/
 fi
