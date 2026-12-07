@@ -1,7 +1,7 @@
 [Unit]
 Description=Prepare the EX30 display for Bluetooth re-pairing
 After=local-fs.target
-Before=ex30-display.service ex30-protect-storage.path
+Before=ex30-display.service ex30-protect-storage.service
 ConditionPathExists=|/run/ex30-display/request-repair
 ConditionPathExists=|/boot/firmware/ex30-repair-pending
 ConditionPathExists=|/boot/ex30-repair-pending
