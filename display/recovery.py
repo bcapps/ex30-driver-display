@@ -66,8 +66,9 @@ class RecoveryService(dbus.service.Object):
         self.adapter = dbus.Interface(adapter, BLUEZ + ".Adapter1")
         self.manager = dbus.Interface(adapter, BLUEZ + ".LEAdvertisingManager1")
         self.payload = self.advertised = None
+        self.wanted = None
         self.scanning = self.changing = False
-        self.retry_after = 0
+        self.retry_after = self.retry_delay = 0
         bus.add_signal_receiver(self.added, dbus_interface="org.freedesktop.DBus.ObjectManager",
                                 signal_name="InterfacesAdded", bus_name=BLUEZ)
         bus.add_signal_receiver(self.changed, dbus_interface=PROPS, signal_name="PropertiesChanged",
@@ -97,35 +98,47 @@ class RecoveryService(dbus.service.Object):
         return {"Type": "broadcast", "ServiceData": dbus.Dictionary(
             {DISPLAY_UUID: dbus.ByteArray(self.payload or self.address)}, signature="sv")}
 
-    @dbus.service.method(ADV, in_signature="", out_signature="")
-    def Release(self):
-        pass
+    @dbus.service.method(ADV, in_signature="", out_signature="", sender_keyword="sender")
+    def Release(self, sender=None):
+        if sender == self.receiver.bluez:
+            self.advertised = None
 
     def failed(self, error):
         self.changing = False
-        self.retry_after = time.monotonic() + 5
-        print("Bluetooth LE re-pairing unavailable:", error, flush=True)
+        self.retry_delay = min(300, max(5, self.retry_delay * 2))
+        self.retry_after = time.monotonic() + self.retry_delay
+        print(f"Bluetooth LE re-pairing unavailable, retry in {self.retry_delay}s: {error}", flush=True)
 
     def update(self):
-        if time.monotonic() < self.retry_after:
-            return
         listen = self.receiver.can_repair()
-        if listen != self.scanning:
-            try:
-                if listen:
-                    self.adapter.SetDiscoveryFilter({"Transport": "le", "RSSI": dbus.Int16(-127),
-                                                     "DuplicateData": dbus.Boolean(False)})
-                    self.adapter.StartDiscovery()
-                else:
-                    self.adapter.StopDiscovery()
-                self.scanning = listen
-            except dbus.DBusException as error:
-                self.failed(error)
-                return
         # Keep the acceptance visible briefly before the Pi reboots.
         reply = self.receiver.code.reply
         wanted = self.address + reply if listen or (self.receiver.restarting and reply) else None
-        if self.changing or wanted == self.advertised:
+        if wanted != self.wanted:
+            self.wanted = wanted
+            self.retry_after = self.retry_delay = 0
+        if self.changing or time.monotonic() < self.retry_after:
+            return
+
+        # The Pi 4 rejects LE Set Random Address during discovery. Publish each
+        # broadcast first, then listen for the car with that broadcast active.
+        scan = listen and self.advertised == wanted
+        if scan != self.scanning:
+            try:
+                if scan:
+                    self.adapter.SetDiscoveryFilter({"Transport": "le", "RSSI": dbus.Int16(-127),
+                                                     "DuplicateData": dbus.Boolean(False)})
+                    self.adapter.StartDiscovery()
+                    if not reply:
+                        print("Bluetooth LE re-pairing ready", flush=True)
+                else:
+                    self.adapter.StopDiscovery()
+                self.scanning = scan
+            except dbus.DBusException as error:
+                self.failed(error)
+                return
+        if wanted == self.advertised:
+            self.retry_after = self.retry_delay = 0
             return
         self.changing = True
         registering = self.advertised is None
@@ -139,4 +152,9 @@ class RecoveryService(dbus.service.Object):
         if registering:
             self.manager.RegisterAdvertisement(AD, {}, reply_handler=done, error_handler=self.failed)
         else:
-            self.manager.UnregisterAdvertisement(AD, reply_handler=done, error_handler=self.failed)
+            def remove_failed(error):
+                if error.get_dbus_name() == BLUEZ + ".Error.DoesNotExist":
+                    done()
+                else:
+                    self.failed(error)
+            self.manager.UnregisterAdvertisement(AD, reply_handler=done, error_handler=remove_failed)

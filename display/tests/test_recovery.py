@@ -3,13 +3,13 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import repair_storage as storage
 
 try:
     from bluez import Receiver, Rejected
-    from recovery import RepairCode
+    from recovery import RecoveryService, RepairCode
 except ModuleNotFoundError as error:
     if error.name != "dbus":
         raise
@@ -18,6 +18,59 @@ except ModuleNotFoundError as error:
 
 @unittest.skipIf(RepairCode is None, "BlueZ tests run on Linux with python3-dbus")
 class RepairCodeTests(unittest.TestCase):
+    def test_publish_before_scanning_and_pause_scan_for_each_code_reply(self):
+        receiver = Mock(address="00:11:22:33:44:55", restarting=False)
+        receiver.can_repair.return_value = True
+        receiver.code.reply = b""
+        radio = Mock()
+        with patch("dbus.service.Object.__init__", return_value=None), \
+             patch("recovery.dbus.Interface", side_effect=[radio.adapter, radio.manager]):
+            recovery = RecoveryService(Mock(), Mock(), receiver)
+        events = []
+        radio.adapter.StartDiscovery.side_effect = lambda: events.append("scan")
+        radio.adapter.StopDiscovery.side_effect = lambda: events.append("stop scan")
+
+        def register(path, options, reply_handler, error_handler):
+            events.append(recovery.payload)
+            reply_handler()
+
+        def unregister(path, reply_handler, error_handler):
+            events.append("unpublish")
+            reply_handler()
+
+        radio.manager.RegisterAdvertisement.side_effect = register
+        radio.manager.UnregisterAdvertisement.side_effect = unregister
+        recovery.update()
+        receiver.code.reply = b"abc\x00"
+        recovery.update()
+        receiver.can_repair.return_value = False
+        recovery.update()
+        self.assertEqual(events, [recovery.address, "scan", "stop scan", "unpublish",
+                                  recovery.address + b"abc\x00", "scan", "stop scan", "unpublish"])
+
+    def test_retry_wait_does_not_delay_classic_connection_cleanup(self):
+        receiver = Mock(address="00:11:22:33:44:55", restarting=False)
+        receiver.can_repair.return_value = True
+        receiver.code.reply = b""
+        radio = Mock()
+        with patch("dbus.service.Object.__init__", return_value=None), \
+             patch("recovery.dbus.Interface", side_effect=[radio.adapter, radio.manager]):
+            recovery = RecoveryService(Mock(), Mock(), receiver)
+        recovery.update()
+        failed = radio.manager.RegisterAdvertisement.call_args.kwargs["error_handler"]
+        with patch("recovery.time.monotonic", return_value=10):
+            failed("controller busy")
+            recovery.update()
+            self.assertEqual(radio.manager.RegisterAdvertisement.call_count, 1)
+        with patch("recovery.time.monotonic", return_value=15):
+            recovery.update()
+            failed("controller busy")
+            self.assertEqual(recovery.retry_after, 25)
+            receiver.can_repair.return_value = False
+            recovery.update()
+            self.assertEqual(recovery.retry_after, 0)
+            radio.adapter.StartDiscovery.assert_not_called()
+
     def test_live_display_and_other_car_cannot_take_the_pairing_window(self):
         car = "00:11:22:33:44:55"
         receiver = SimpleNamespace(owner=car, link=object(), restarting=False, repair_window=False)
