@@ -41,6 +41,10 @@ if "$protect_card"
 then
     # Install the initramfs hook while internet is available, before pairing in the car.
     apt-get install -y overlayroot
+    if grep -qx 'VERSION_CODENAME=trixie' /etc/os-release
+    then
+        install -D -m 644 overlayroot-remount.conf /etc/systemd/system/systemd-remount-fs.service.d/ex30-overlayroot.conf
+    fi
     install -m 644 protect_storage.py repair_storage.py /opt/ex30-display/
     install -m 644 ex30-protect-storage.path ex30-protect-storage.service ex30-repair.path ex30-repair.service /etc/systemd/system/
 fi
