@@ -19,7 +19,13 @@ fi
 
 apt-get update
 apt-get install -y bluez rfkill cage seatd python3-dbus python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0 fonts-dejavu-core
+# The Raspberry Pi OS Cage build probes the Xwayland binary even for a Wayland-only client.
+apt-get install -y --no-install-recommends xwayland
 systemctl enable --now bluetooth.service seatd.service
+if [ "$(systemctl show bluetooth.service -p ConfigurationDirectoryMode --value)" = 0555 ] && [ -d /etc/bluetooth ]
+then
+    chmod 0555 /etc/bluetooth
+fi
 rfkill unblock bluetooth
 
 if ! id ex30-display >/dev/null 2>&1

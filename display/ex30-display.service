@@ -1,7 +1,7 @@
 [Unit]
 Description=EX30 Bluetooth driver display
 Wants=bluetooth.service seatd.service
-After=bluetooth.service seatd.service
+After=seatd.service
 StartLimitIntervalSec=0
 
 [Service]
@@ -12,6 +12,7 @@ RuntimeDirectory=ex30-display
 RuntimeDirectoryPreserve=yes
 RuntimeDirectoryMode=0700
 Environment=XDG_RUNTIME_DIR=/run/ex30-display
+Environment=XDG_CACHE_HOME=/run/ex30-display/cache
 Environment=LIBSEAT_BACKEND=seatd
 Environment=WLR_LIBINPUT_NO_DEVICES=1
 Environment=GDK_BACKEND=wayland

@@ -23,11 +23,26 @@ class Rejected(dbus.DBusException):
     _dbus_error_name = "org.bluez.Error.Rejected"
 
 
+class AdapterNotReady(Exception):
+    pass
+
+
 class Receiver(dbus.service.Object):
     def __init__(self, bus, stream, redraw):
+        # Wait for BlueZ before exporting any objects or registering the Classic profile.
+        try:
+            self.bluez = bus.get_name_owner(BLUEZ)
+        except dbus.DBusException as error:
+            if error.get_dbus_name() != "org.freedesktop.DBus.Error.NameHasNoOwner":
+                raise
+            raise AdapterNotReady from error
+        root = bus.get_object(BLUEZ, "/")
+        objects = dbus.Interface(root, "org.freedesktop.DBus.ObjectManager").GetManagedObjects()
+        adapter_path = next((p for p, interfaces in objects.items() if ADAPTER in interfaces), None)
+        if not adapter_path:
+            raise AdapterNotReady
         super().__init__(bus, PATH)
         self.bus, self.stream, self.redraw = bus, stream, redraw
-        self.bluez = bus.get_name_owner(BLUEZ)
         self.owner_file = Path(os.environ["STATE_DIRECTORY"]) / "car"
         self.owner = self.owner_file.read_text().strip() if self.owner_file.exists() else None
         self.link = None
@@ -39,11 +54,6 @@ class Receiver(dbus.service.Object):
         self.repair_window = False
         self.shown_code = ""
         self.open_until = time.monotonic() + WINDOW
-        root = bus.get_object(BLUEZ, "/")
-        objects = dbus.Interface(root, "org.freedesktop.DBus.ObjectManager").GetManagedObjects()
-        adapter_path = next((p for p, interfaces in objects.items() if ADAPTER in interfaces), None)
-        if not adapter_path:
-            raise RuntimeError("Waiting for Bluetooth adapter")
         self.controller = bus.get_object(BLUEZ, adapter_path)
         self.adapter = dbus.Interface(self.controller, PROPS)
         self.address = str(objects[adapter_path][ADAPTER]["Address"])
