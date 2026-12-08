@@ -46,7 +46,7 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
     }
 
     private suspend fun CoroutineScope.reconnect(address: String) {
-        var retryMs = 1000L
+        var lastActiveAt = SystemClock.elapsedRealtime()
         val worker = coroutineContext[Job]!!
         while (isActive) {
             try {
@@ -56,21 +56,19 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
                     writer.write(lettering)
                     writer.newLine()
                     writer.flush()
-                    retryMs = 1000L
                     var previous: DisplaySample? = null
                     var previousMode = -1
-                    var lastSent = 0L
                     while (isActive) {
                         val sample = monitor.sample
                         val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
                         val now = SystemClock.elapsedRealtime()
-                        if (sample !== previous || mode != previousMode || now - lastSent >= 1000L) {
+                        if (sample !== previous || mode != previousMode || now - lastActiveAt >= 1000L) {
                             writer.write(snapshot(sample, mode).toString())
                             writer.newLine()
                             writer.flush()
                             previous = sample
                             previousMode = mode
-                            lastSent = now
+                            lastActiveAt = now
                         }
                         delay(50)
                     }
@@ -80,8 +78,9 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
             } catch (failure: SecurityException) {
                 Log.i("CalmDisplay", "Bluetooth permission unavailable", failure)
             }
-            delay(retryMs)
-            retryMs = (retryMs * 2).coerceAtMost(8000)
+            // Retry promptly while the Pi boots or a recent live connection recovers.
+            val idleMs = SystemClock.elapsedRealtime() - lastActiveAt
+            delay(if (idleMs < 30_000L) 1_000L else 8_000L)
         }
     }
 
