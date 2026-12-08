@@ -462,20 +462,21 @@ class StreamTests(unittest.TestCase):
     @patch("stream.Lettering")
     def test_partial_line_full_replacement_and_stale_reset(self, lettering):
         stream = Stream()
+        self.assertFalse(stream.dark)
         frames = [{"type": "lettering"},
                   {"type": "state", "fields": {"night_mode": False, "speed_display_aaos": 20,
                                                "turn_signal_lights": 3, "odometer_m": 1_897_750}},
-                  {"type": "state", "fields": {"night_mode": False}}]
+                  {"type": "state", "fields": {"night_mode": True}}]
         data = b"".join(json.dumps(f).encode() + b"\n" for f in frames)
         with patch("stream.time.monotonic", return_value=100):
             for i in range(0, len(data), 7):
                 stream.feed(data[i:i + 7])
         self.assertTrue(stream.live)
-        self.assertEqual(stream.fields, {"night_mode": False})
+        self.assertEqual(stream.fields, {"night_mode": True})
         self.assertEqual(stream.deadline, 103)
         stream.reset()
         self.assertFalse(stream.live)
-        self.assertFalse(stream.dark)
+        self.assertTrue(stream.dark)
         self.assertIsNone(stream.lettering)
         self.assertEqual(stream.fields, {})
         lettering.assert_called_once()

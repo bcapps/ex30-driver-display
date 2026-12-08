@@ -9,7 +9,7 @@ MAX_LINE = 384 * 1024
 
 class Stream:
     def __init__(self):
-        self.dark = True
+        self.dark = False
         self.reset()
 
     def reset(self):
