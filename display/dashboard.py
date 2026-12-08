@@ -20,13 +20,14 @@ def frame_painter(redraw, quit_loop):
     receiver = None
     last_live = None
     timer = 0
+    power_retry_ms = 250
     rotation = os.environ.get("EX30_ROTATION", "0")
     if rotation not in ("0", "90", "180", "270"):
         print(f"Unsupported EX30_ROTATION {rotation!r}. Using 0 degrees.", flush=True)
         rotation = "0"
 
     def start_bluetooth():
-        nonlocal receiver
+        nonlocal receiver, power_retry_ms
         try:
             try:
                 bus = dbus.SystemBus()
@@ -38,8 +39,14 @@ def frame_painter(redraw, quit_loop):
             receiver = Receiver(bus, stream, redraw, quit_loop)
             print("Classic telemetry listener ready", flush=True)
             redraw()
-        except AdapterNotReady:
-            GLib.timeout_add(250, start_bluetooth)
+        except AdapterNotReady as error:
+            if error.args:
+                if power_retry_ms == 250:
+                    print(str(error), flush=True)
+                GLib.timeout_add(power_retry_ms, start_bluetooth)
+                power_retry_ms = min(4000, power_retry_ms * 2)
+            else:
+                GLib.timeout_add(250, start_bluetooth)
         except Exception:
             traceback.print_exc()
             quit_loop()

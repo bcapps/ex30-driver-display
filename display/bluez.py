@@ -41,6 +41,21 @@ class Receiver(dbus.service.Object):
         adapter_path = next((p for p, interfaces in objects.items() if ADAPTER in interfaces), None)
         if not adapter_path:
             raise AdapterNotReady
+        self.controller = bus.get_object(BLUEZ, adapter_path)
+        self.adapter = dbus.Interface(self.controller, PROPS)
+        status = objects[adapter_path][ADAPTER]
+        if not status["Powered"]:
+            if status.get("PowerState") == "off-enabling":
+                raise AdapterNotReady
+            try:
+                self.adapter.Set(ADAPTER, "Powered", dbus.Boolean(True))
+            except dbus.DBusException as error:
+                if error.get_dbus_name() not in (BLUEZ + ".Error.Failed", BLUEZ + ".Error.Busy",
+                                                 BLUEZ + ".Error.InProgress", BLUEZ + ".Error.NotReady"):
+                    raise
+                raise AdapterNotReady(f"Waiting for Bluetooth power: {error}") from error
+            # Re-read Powered before exporting or registering anything on this bus.
+            raise AdapterNotReady
         super().__init__(bus, PATH)
         self.bus, self.stream, self.redraw = bus, stream, redraw
         self.quit_loop = quit_loop
@@ -55,12 +70,9 @@ class Receiver(dbus.service.Object):
         self.repair_window = False
         self.shown_code = ""
         self.open_until = time.monotonic() + WINDOW
-        self.controller = bus.get_object(BLUEZ, adapter_path)
-        self.adapter = dbus.Interface(self.controller, PROPS)
-        self.address = str(objects[adapter_path][ADAPTER]["Address"])
+        self.address = str(status["Address"])
         suffix = self.address.replace(":", "")[-4:]
         self.name = "EX30 Display " + suffix
-        self.adapter.Set(ADAPTER, "Powered", dbus.Boolean(True))
         self.adapter.Set(ADAPTER, "Alias", self.name)
         manager = bus.get_object(BLUEZ, "/org/bluez")
         agents = dbus.Interface(manager, BLUEZ + ".AgentManager1")

@@ -44,3 +44,26 @@ class FrameTests(unittest.TestCase):
             paint(ctx, 32, 16, Mock())
             paint(ctx, 32, 16, Mock())
             idle.assert_called_once()
+
+    def test_radio_power_transition_is_retried_before_exporting_the_profile(self):
+        import bluez
+
+        manager, properties = Mock(), Mock()
+        state = {"Powered": False, "PowerState": "off-enabling"}
+        manager.GetManagedObjects.return_value = {"/org/bluez/hci0": {bluez.ADAPTER: state}}
+        with patch.object(bluez.dbus, "Interface", side_effect=lambda obj, iface: properties if iface == bluez.PROPS else manager), \
+                patch.object(bluez.dbus.service.Object, "__init__") as export:
+            def connect():
+                bluez.Receiver(Mock(), Mock(), Mock(), Mock())
+
+            with self.assertRaises(bluez.AdapterNotReady):
+                connect()
+            properties.Set.assert_not_called()
+            state["PowerState"] = "off"
+            properties.Set.side_effect = bluez.dbus.DBusException("Failed", name="org.bluez.Error.Failed")
+            with self.assertRaisesRegex(bluez.AdapterNotReady, "Waiting for Bluetooth power"):
+                connect()
+            properties.Set.side_effect = bluez.dbus.DBusException("Denied", name="org.bluez.Error.NotAuthorized")
+            with self.assertRaises(bluez.dbus.DBusException):
+                connect()
+            export.assert_not_called()
