@@ -33,7 +33,7 @@ The APK is `app/build/outputs/apk/debug/app-debug.apk`. Use ADB on an Automotive
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-A retail EX30 needs an installation channel Volvo permits. This fork has no Google Play listing. The upstream Play app uses a different package and transport. A local debug APK by itself does not give a retail car an installation channel.
+On a retail EX30, enrolled testers can install or update EX30 Driver Display through Google Play’s Android Automotive OS internal testing track. Use the tester’s Google account in the car. [Internal test](https://play.google.com/apps/testing/com.bcapps.ex30display)
 
 ## First pairing
 
