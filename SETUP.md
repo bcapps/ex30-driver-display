@@ -81,6 +81,18 @@ sudo journalctl -b -u ex30-display.service -o short-monotonic --no-pager
 
 The journal timestamps start on the Pi's boot clock. They don't capture how long the USB port took to supply power or when the monitor first showed pixels. With the RAM overlay, a later boot at home has its own log.
 
+### Early HDMI on a Pi 4 with packed startup
+
+On a paired Pi 4 using this project's packed boot reader, the initramfs can start the installed `/opt/ex30-display/native.py` as soon as native HDMI and the protected root are ready. The usual display service takes ownership of that process. Checking `journalctl -b -u ex30-display -o cat` shows the supervised PID and the Linux uptime at the first committed frame. Updating the Pi app updates the early dashboard too.
+
+To rebuild this optional reader on Raspberry Pi OS, extract `ex30-early-boot/early.img` from the original packed `boot.img` as `original-early.img`. Run the builder from the repository root.
+
+```sh
+sudo bash display/early-boot/build-reader.sh original-early.img /boot/firmware/initramfs8 early-hdmi.img
+```
+
+The output replaces `ex30-early-boot/early.img` **inside a copy** of the packed boot image. Validate the copy with a one-time boot before selecting it for ordinary startup. First pairing, writable maintenance boots and pending re-pairing use the installed service startup. The standard installer also uses that service on fresh cards.
+
 ## Updates and replacement pairing
 
 To save changes on a protected Pi, run `sudo raspi-config nonint disable_overlayfs` and reboot into the writable system. For package or software updates, also run `sudo raspi-config nonint disable_bootro` on that writable boot and reboot again. Rerun the display installer after updating to restore protection for the saved car.
