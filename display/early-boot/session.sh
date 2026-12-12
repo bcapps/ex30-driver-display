@@ -62,6 +62,11 @@ UNIT
     run_user() {
         exec setpriv --reuid=ex30-display --regid=ex30-display --init-groups "$@"
     }
+    if [ -r "$state/spinner.sh" ] && [ -c /dev/fb0 ] && [ "$rotation" = 90 ]
+    then
+        chgrp video /dev/fb0 && chmod 0660 /dev/fb0
+        run_user /bin/sh "$state/spinner.sh" >&3 3>&- </dev/null &
+    fi
     run_user /bin/sh "$state/session.sh" log < "$state/output" >&3 3>&- &
     relay=$!
     run_user /usr/bin/python3 -uB "$app/native.py" > "$state/output" 2>&1 3>&- </dev/null &
@@ -74,6 +79,13 @@ log)
     do
         read -r uptime _ < /proc/uptime
         printf '[%s] %s\n' "$uptime" "$line"
+        case "$line" in
+            'Connection screen drawn'|'Live dashboard drawn')
+                if [ -r "$state/spinner.sh" ] && [ ! -e "$RUNTIME_DIRECTORY/first-frame" ]
+                then
+                    : > "$RUNTIME_DIRECTORY/first-frame"
+                fi ;;
+        esac
     done
     ;;
 supervise)

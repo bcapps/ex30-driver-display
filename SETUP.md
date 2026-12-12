@@ -91,6 +91,8 @@ To rebuild this optional reader on Raspberry Pi OS, extract `ex30-early-boot/ear
 sudo bash display/early-boot/build-reader.sh original-early.img /boot/firmware/initramfs8 early-hdmi.img
 ```
 
+When built on a Pi with the display app installed and a native 400×1280 RGB565 panel, the reader also includes the light “Waiting for car” animation. It runs at 90° rotation until the first dashboard frame, with a short timeout if the app fails. The normal dashboard still handles all live data. Rebuild the image to pick up changes to the waiting artwork.
+
 The output replaces `ex30-early-boot/early.img` **inside a copy** of the packed boot image. Validate the copy with a one-time boot before selecting it for ordinary startup. First pairing, writable maintenance boots and pending re-pairing use the installed service startup. The standard installer also uses that service on fresh cards.
 
 ## Updates and replacement pairing

@@ -17,6 +17,17 @@ test -s ex30-early/packed/source.sha256
 test ! -e ex30-early/display
 mkdir ex30-early/display
 install -m 644 "$src/session.sh" ex30-early/display/session.sh
+# Only include the waiting animation on the portrait RGB565 panel it was drawn for.
+fb=/sys/class/graphics/fb0
+if [[ $(cat "$fb/virtual_size" 2>/dev/null) = 400,1280 &&
+      $(cat "$fb/bits_per_pixel" 2>/dev/null) = 16 &&
+      -x /bin/busybox && -r /opt/ex30-display/cluster.py ]]
+then
+    mkdir -m 755 ex30-early/display/spinner
+    /usr/bin/python3 -IB "$src/spinner.py" ex30-early/display/spinner
+    chmod 644 ex30-early/display/spinner/*
+    install -m 644 "$src/spinner.sh" ex30-early/display/spinner.sh
+fi
 stock="$scratch/distribution/init"
 if [[ ! -f $stock ]]
 then
@@ -33,6 +44,11 @@ if stock.count(handoff) != 1 or stock.index('mount -n -o move /proc') > stock.in
     raise SystemExit("Unsupported initramfs root handoff")
 start = '''if [ "$init" = /sbin/init ] && [ -f "$rootmnt/run/ex30-early-display/session.sh" ]
 then
+    if [ -f /ex30-early/display/spinner.sh ]
+    then
+        /ex30-early/busybox cp -R /ex30-early/display/spinner /ex30-early/display/spinner.sh "$rootmnt/run/ex30-early-display/" ||
+            echo '<4>ex30-display: early spinner unavailable' > "$rootmnt/dev/kmsg"
+    fi
     /ex30-early/busybox chroot "$rootmnt" /bin/sh /run/ex30-early-display/session.sh start ||
         echo '<4>ex30-display: continuing with the installed service' > "$rootmnt/dev/kmsg"
 fi
