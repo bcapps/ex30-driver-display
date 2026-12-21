@@ -1,10 +1,10 @@
 # Setup
 
-Build the Android app and install the Pi kiosk from the same Git revision.
+Build the Android app and install the Pi kiosk from the same Git revision. Update both ends to 0.1.2 together. A 0.1.1 device and a 0.1.2 device cannot exchange readings. The existing Bluetooth pairing still works.
 
 ## Raspberry Pi
 
-Start with 64-bit Raspberry Pi OS Lite, Bluetooth Classic on the Pi, a connected display and working internet for package installation. The installer uses the screen mode selected by Raspberry Pi OS. The layout is designed for a wide panel such as 1920 × 480 and scales uniformly to fit.
+Start with 64-bit Raspberry Pi OS Lite (Trixie or later), Bluetooth Classic on the Pi, a connected display and working internet for package installation. The installer uses the screen mode selected by Raspberry Pi OS. The layout is designed for a wide panel such as 1920 × 480 and scales uniformly to fit.
 
 ```sh
 git clone https://github.com/bcapps/ex30-driver-display.git
@@ -12,7 +12,7 @@ cd ex30-driver-display
 sudo sh display/install.sh
 ```
 
-The installer creates the unprivileged `ex30-display` service user. On a single HDMI panel the dashboard uses native KMS when available. Cage and GTK provide a fullscreen fallback. For a panel mounted sideways, set `Environment=EX30_ROTATION=90` in the `[Service]` section of an `ex30-display.service` drop-in. The angle is clockwise and supports 0, 90, 180 or 270 degrees.
+The installer copies the bundled Volvo Novum fonts to `/opt/ex30-display/fonts/`. Only the display app loads them. It also creates the unprivileged `ex30-display` service user. On a single HDMI panel the dashboard uses native KMS when available. Cage and GTK provide a fullscreen fallback. For a panel mounted sideways, set `Environment=EX30_ROTATION=90` in the `[Service]` section of an `ex30-display.service` drop-in. The angle is clockwise and supports 0, 90, 180 or 270 degrees.
 
 On a dedicated Pi that has finished Imager provisioning, you can skip cloud-init on future boots by running `sudo touch /etc/cloud/cloud-init.disabled` on the writable system. Restoring cloud-init requires removing that file on the writable system.
 
@@ -111,7 +111,7 @@ sudo systemctl start ex30-display
 
 ## Preview and test
 
-Run the preview and instrument tests from the repository root with Python 3 and Pycairo.
+Run the preview and instrument tests from the repository root with Python 3, Pycairo, PyGObject and Pango 1.56 or later. On Raspberry Pi OS Trixie, install `python3-cairo python3-gi-cairo gir1.2-pango-1.0 python3-dbus` if you skipped the installer.
 
 ```sh
 python3 display/preview.py day /tmp/ex30-day.png
@@ -125,4 +125,4 @@ python3 display/preview.py day /tmp/ex30-reverse.png --gear R
 PYTHONPATH=display python3 -m unittest discover -s display/tests -v
 ```
 
-The preview uses example readings. `--welcome` includes an example odometer. Add `--signals left`, `--signals right` or `--signals hazards` to see the lamps during a lit pulse on any face. Use `--gear` with P, R, N or D to preview the selected gear. Use `--charging plugged` for a connected cable with no state, `--charging idle` for Waiting, `--charging full` for Done or `--charging fault` for the interruption screen. Supplying a saved lettering frame with `--lettering` uses the same Android-drawn glyphs as a live connection.
+The preview uses example readings. `--welcome` includes an example odometer. Add `--signals left`, `--signals right` or `--signals hazards` to see the lamps during a lit pulse on any face. Use `--gear` with P, R, N or D to preview the selected gear. Use `--charging plugged` for a connected cable with no state, `--charging idle` for Waiting, `--charging full` for Done or `--charging fault` for the interruption screen.

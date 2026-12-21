@@ -1,5 +1,3 @@
-import base64
-import io
 import json
 import unittest
 from unittest.mock import patch
@@ -17,23 +15,6 @@ def labels(fields):
     with patch("cluster.paint_text", wraps=cluster.paint_text) as text:
         cluster.draw(canvas(), 960, 240, fields)
     return [call.args[1] for call in text.call_args_list]
-
-
-def lettering_frame(sign_height=91, sign_descent=2):
-    atlas = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1920, 1536)
-    ctx = cairo.Context(atlas)
-    ctx.rectangle(12, 22, 94, 153)
-    i = len(cluster.READINGS)
-    ctx.rectangle(i % 6 * 320 + 10, i // 6 * 192 + 24, 113, 154)
-    i = cluster.READINGS.index("%")
-    ctx.rectangle(i % 6 * 320 + 8, i // 6 * 192 + 150 + sign_descent - sign_height, 96, sign_height)
-    ctx.fill()
-    png = io.BytesIO()
-    atlas.write_to_png(png)
-    advances = [130] * (len(cluster.READINGS) + len(cluster.DIGITS_AND_GEARS))
-    advances.extend(100 + i for i in range(len(cluster.CAPTIONS)))
-    return {"type": "lettering", "version": 4, "png": base64.b64encode(png.getvalue()).decode(),
-            "advances": advances}
 
 
 class InstrumentTests(unittest.TestCase):
@@ -61,60 +42,55 @@ class InstrumentTests(unittest.TestCase):
                 self.assertEqual(instruction.args[1], "In the car, select")
                 self.assertEqual(name.args[1], "EX30 Display A1B2")
                 self.assertGreater(name.args[4], instruction.args[4])
-                self.assertEqual(name.kwargs["weight"], 1)
+                self.assertEqual(name.kwargs["weight"], cluster.MEDIUM)
 
     def test_speed_ink_on_wide_and_tall_screens(self):
-        face = cluster.Lettering(lettering_frame())
-        self.assertEqual(face.zero_ink, (113, 154, 4))
         pair = cairo.ImageSurface(cairo.FORMAT_A8, 400, 350)
         ctx = cairo.Context(pair)
         ctx.translate(-754, 0)
-        cluster.paint_speed(ctx, "00", 480, cluster.DAY[1], face)
+        cluster.paint_speed(ctx, "00", 480, cluster.DAY[1])
         pair.flush()
         scan = bytes(pair.get_data())[220 * pair.get_stride():220 * pair.get_stride() + 400]
         starts = [x for x in range(1, 400) if scan[x - 1] < 128 <= scan[x]]
-        self.assertEqual(len(starts), 2)
-        self.assertAlmostEqual(starts[1] - starts[0], 0.34 * 480 * 0.72 * 1.14, delta=1)
-        for lettering in (None, face):
-            for width, height in ((1920, 480), (1920, 448), (1280, 720)):
-                with self.subTest(lettering=lettering, size=(width, height)):
-                    surface = cairo.ImageSurface(cairo.FORMAT_RGB24, width, height)
-                    cluster.draw(cairo.Context(surface), width, height, {"speed_display_aaos": 0}, lettering)
-                    surface.flush()
-                    pixels = memoryview(surface.get_data()).cast("I")
-                    face_height = min(height, width / 4)
-                    center = height / 2
-                    ink = [(x, y) for y in range(int(center - face_height / 4), int(center + face_height / 6))
-                           for x in range(width * 2 // 5, width * 3 // 5) if pixels[y * width + x] & 255 < 154]
-                    xs, ys = zip(*ink)
-                    ink_height = max(ys) - min(ys) + 1
-                    self.assertAlmostEqual(ink_height, 0.34 * face_height, delta=2)
-                    self.assertAlmostEqual(max(xs) - min(xs) + 1, 0.72 * ink_height, delta=2)
-                    self.assertAlmostEqual(max(ys) + 1, center + 0.148 * face_height, delta=2)
+        self.assertEqual(len(starts), 4)
+        self.assertAlmostEqual(starts[2] - starts[0], 0.34 * 480 * 0.72 * 1.14, delta=1)
+        for width, height in ((1920, 480), (1920, 448), (1280, 720)):
+            with self.subTest(size=(width, height)):
+                surface = cairo.ImageSurface(cairo.FORMAT_RGB24, width, height)
+                cluster.draw(cairo.Context(surface), width, height, {"speed_display_aaos": 0})
+                surface.flush()
+                pixels = memoryview(surface.get_data()).cast("I")
+                face_height = min(height, width / 4)
+                center = height / 2
+                ink = [(x, y) for y in range(int(center - face_height / 4), int(center + face_height / 6))
+                       for x in range(width * 2 // 5, width * 3 // 5) if pixels[y * width + x] & 255 < 154]
+                xs, ys = zip(*ink)
+                ink_height = max(ys) - min(ys) + 1
+                self.assertAlmostEqual(ink_height, 0.34 * face_height, delta=2)
+                self.assertAlmostEqual(max(xs) - min(xs) + 1, 0.72 * ink_height, delta=2)
+                self.assertAlmostEqual(max(ys) + 1, center + 0.148 * face_height, delta=2)
 
     def test_left_readings_and_percent_ink(self):
-        for height, descent in ((91, 2), (114, 14)):  # Font metrics vary with the typeface installed in the car.
-            face = cluster.Lettering(lettering_frame(height, descent))
-            for dark in (False, True):
-                with self.subTest(percent_height=height, dark=dark):
-                    surface = cairo.ImageSurface(cairo.FORMAT_RGB24, 1920, 448)
-                    fields = {"range_m_aaos": 0, "soc_aaos": 0, "usable_capacity_wh": 100}
-                    cluster.draw(cairo.Context(surface), 1920, 448, fields, face, dark=dark)
-                    surface.flush()
-                    pixels = memoryview(surface.get_data()).cast("I")
-                    bg = pixels[0] & 255
+        for dark in (False, True):
+            with self.subTest(dark=dark):
+                surface = cairo.ImageSurface(cairo.FORMAT_RGB24, 1920, 448)
+                fields = {"range_m_aaos": 0, "soc_aaos": 0, "usable_capacity_wh": 100}
+                cluster.draw(cairo.Context(surface), 1920, 448, fields, dark=dark)
+                surface.flush()
+                pixels = memoryview(surface.get_data()).cast("I")
+                bg = pixels[0] & 255
 
-                    def ink_rows(left, right, top=225, bottom=280):
-                        return [y for y in range(top, bottom) if any(
-                            abs((pixels[y * 1920 + x] & 255) - bg) > 30 for x in range(left, right))]
+                def ink_rows(left, right, top=225, bottom=280):
+                    return [y for y in range(top, bottom) if any(
+                        abs((pixels[y * 1920 + x] & 255) - bg) > 30 for x in range(left, right))]
 
-                    self.assertAlmostEqual(len(ink_rows(192, 242, 125, 215)), 63, delta=1)
-                    digit = ink_rows(261, 287)
-                    sign = ink_rows(288, 322)
-                    self.assertAlmostEqual(len(digit), 31, delta=1)
-                    self.assertAlmostEqual(len(sign) / len(digit), 0.72, delta=0.06)
-                    self.assertAlmostEqual(digit[-1], sign[-1], delta=1)
-                    self.assertFalse(ink_rows(1450, 1658, 145, 280))
+                self.assertAlmostEqual(len(ink_rows(192, 242, 125, 215)), 63, delta=1)
+                digit = ink_rows(261, 287)
+                sign = ink_rows(288, 322)
+                self.assertAlmostEqual(len(digit), 31, delta=1)
+                self.assertAlmostEqual(len(sign) / len(digit), 0.72, delta=0.06)
+                self.assertAlmostEqual(digit[-1], sign[-1], delta=1)
+                self.assertFalse(ink_rows(1450, 1658, 145, 280))
 
     def test_independent_units_and_reverse_speed(self):
         self.assertEqual(labels({"speed_display_aaos": -26.8224, "speed_unit": "mph",
@@ -133,7 +109,7 @@ class InstrumentTests(unittest.TestCase):
                         expected = cue == "ready" and gear in ("D", "R")
                         self.assertEqual("READY" in calls, expected)
                         if expected:
-                            _, _, x, y, size, color, _ = calls["READY"]
+                            _, _, x, y, size, color = calls["READY"]
                             self.assertEqual(x, calls["305"][2])
                             self.assertGreater(y - size, calls["%"][3])
                             self.assertEqual((y, size), (302, 26))
@@ -153,7 +129,6 @@ class InstrumentTests(unittest.TestCase):
         faces = [parked, dict(parked, start_cue="welcome"), *({"gear_selected": g} for g in "RND")]
         for state in (None, "idle", "charging", "full", "fault"):
             faces.append(dict(parked, charge_state=state, charge_port_connected=True))
-        face = cluster.Lettering(lettering_frame())
         for fields in faces:
             gear = fields["gear_selected"]
             for dark in (True, False):
@@ -161,7 +136,7 @@ class InstrumentTests(unittest.TestCase):
                     with self.subTest(fields=fields, dark=dark, brake=brake), patch(
                             "cluster.paint_text", wraps=cluster.paint_text) as text:
                         ctx = canvas()
-                        cluster.draw(ctx, 960, 240, dict(fields, parking_brake=brake), face, dark=dark)
+                        cluster.draw(ctx, 960, 240, dict(fields, parking_brake=brake), dark=dark)
                         calls = {call.args[1]: call for call in text.call_args_list}
                         self.assertEqual("PARK" in calls, brake)
                         if brake:
@@ -170,12 +145,13 @@ class InstrumentTests(unittest.TestCase):
                             self.assertFalse(calls["PARK"].kwargs.get("weight"))
                         column = [letter for letter in calls if letter in ("P", "R", "N", "D")]
                         self.assertEqual("".join(column), "RPD" if gear == "P" else "RND")
-                        self.assertEqual([g for g in column if calls[g].kwargs["weight"]], [gear])
+                        self.assertEqual([g for g in column if calls[g].kwargs["weight"] == cluster.MEDIUM], [gear])
                         surface = ctx.get_target()
                         surface.flush()
                         pixels = memoryview(surface.get_data()).cast("I")
+                        # Sample the highlight just to the right of each letter.
                         for i, letter in enumerate(column):
-                            self.assertEqual(pixels[(82 + 30 * i) * 960 + 934] != pixels[0], gear == letter)
+                            self.assertEqual(pixels[(82 + 30 * i) * 960 + 945] != pixels[0], gear == letter)
                         plug = any(pixels[y * 960 + 934] != pixels[0] for y in range(200, 225))
                         self.assertEqual(plug, fields.get("charge_port_connected", False))
         self.assertEqual(labels({"parking_brake": True}), ["–", "PARK"])
@@ -353,16 +329,15 @@ class InstrumentTests(unittest.TestCase):
                 partial_welcome = pixels(render(parked, transition), 0, 700)
                 self.assertTrue(pixels(render(moving, transition), 0, 700) == partial_welcome)
 
-    def test_complete_lettering_includes_every_caption(self):
-        frame = lettering_frame()
-        stream = Stream()
-        stream.feed(json.dumps(frame).encode() + b"\n")
-        for i, (label, em) in enumerate(cluster.CAPTIONS):
-            with self.subTest(label=label):
-                self.assertEqual(cluster.text_width(canvas(), label, em, stream.lettering), 100 + i)
-        for widths in (frame["advances"][:-1], [float("nan")] * len(frame["advances"])):
-            with self.assertRaises(ValueError):
-                cluster.Lettering(dict(frame, advances=widths))
+    def test_local_novum_faces_and_tabular_digits(self):
+        for weight in (cluster.LIGHT, cluster.REGULAR, cluster.MEDIUM):
+            with self.subTest(weight=weight):
+                layout = cluster.layout("0123456789", 216, weight)
+                font = cluster.FONTS.load_font(layout.get_font_description()).describe()
+                self.assertEqual(font.get_family(), "Volvo Novum")
+                self.assertEqual(font.get_weight(), weight)
+                self.assertEqual(layout.get_unknown_glyphs_count(), 0)
+                self.assertEqual(len({cluster.text_width(digit, 216, weight) for digit in "0123456789"}), 1)
 
     def test_charging_uses_only_available_readings(self):
         fields = {"charge_state": "charging", "soc_aaos": 32_000, "usable_capacity_wh": 50_000,
@@ -466,42 +441,38 @@ class InstrumentTests(unittest.TestCase):
                                     "Changing the charge limit altered the display above the marker")
 
     def test_charging_percent_and_limit_label_placement(self):
-        for sign_height, descent in ((91, 2), (114, 14)):
-            face = cluster.Lettering(lettering_frame(sign_height, descent))
-            for limit in (0, 50, 90, 100):
-                with self.subTest(sign_height=sign_height, limit=limit):
-                    fields = {"charge_state": "charging", "soc_aaos": 0, "usable_capacity_wh": 100,
-                              "charge_target_pct": limit}
-                    surface = cairo.ImageSurface(cairo.FORMAT_RGB24, 1920, 480)
-                    cluster.draw(cairo.Context(surface), 1920, 480, fields, face)
-                    surface.flush()
-                    pixels = memoryview(surface.get_data()).cast("I")
-                    marker = round(1808 * limit / 100)
+        for limit in (0, 50, 90, 100):
+            with self.subTest(limit=limit):
+                fields = {"charge_state": "charging", "soc_aaos": 0, "usable_capacity_wh": 100,
+                          "charge_target_pct": limit}
+                surface = cairo.ImageSurface(cairo.FORMAT_RGB24, 1920, 480)
+                cluster.draw(cairo.Context(surface), 1920, 480, fields)
+                surface.flush()
+                pixels = memoryview(surface.get_data()).cast("I")
+                marker = round(1808 * limit / 100)
 
-                    def ink(left, right, top, bottom):
-                        return [(x, y) for y in range(top, bottom) for x in range(left, right)
-                                if pixels[y * 1920 + x] & 255 < 128]
+                def ink(left, right, top, bottom):
+                    return [(x, y) for y in range(top, bottom) for x in range(left, right)
+                            if pixels[y * 1920 + x] & 255 < 128]
 
-                    if limit == 0:
-                        self.assertTrue(ink(12, 100, 350, 395))
-                        continue
+                if limit == 0:
+                    self.assertTrue(ink(12, 100, 350, 395))
+                    continue
 
-                    # The battery and percentage stay aligned independently of the target.
-                    self.assertTrue(ink(1450, 1510, 235, 280))
-                    self.assertTrue(ink(1519, 1545, 235, 280))
-                    self.assertFalse(ink(marker + 4, marker + 100, 350, 395))
-                    xs, ys = zip(*ink(marker - 112, marker - 4, 350, 395))
-                    self.assertLessEqual(max(xs), marker - 10)
-                    self.assertAlmostEqual((min(ys) + max(ys)) / 2, 371.5, delta=2)
+                # The battery and percentage stay aligned independently of the target.
+                self.assertTrue(ink(1450, 1510, 235, 280))
+                self.assertTrue(ink(1519, 1545, 235, 280))
+                self.assertFalse(ink(marker + 4, marker + 100, 350, 395))
+                xs, ys = zip(*ink(marker - 112, marker - 4, 350, 395))
+                self.assertLessEqual(max(xs), marker - 10)
+                self.assertAlmostEqual((min(ys) + max(ys)) / 2, 371.5, delta=2)
 
 
 class StreamTests(unittest.TestCase):
-    @patch("stream.Lettering")
-    def test_partial_line_full_replacement_and_stale_reset(self, lettering):
+    def test_partial_line_full_replacement_and_stale_reset(self):
         stream = Stream()
         self.assertFalse(stream.dark)
-        frames = [{"type": "lettering"},
-                  {"type": "state", "fields": {"night_mode": False, "speed_display_aaos": 20,
+        frames = [{"type": "state", "fields": {"night_mode": False, "speed_display_aaos": 20,
                                                "turn_signal_lights": 3, "odometer_m": 1_897_750}},
                   {"type": "state", "fields": {"night_mode": True}}]
         data = b"".join(json.dumps(f).encode() + b"\n" for f in frames)
@@ -514,17 +485,22 @@ class StreamTests(unittest.TestCase):
         stream.reset()
         self.assertFalse(stream.live)
         self.assertTrue(stream.dark)
-        self.assertIsNone(stream.lettering)
         self.assertEqual(stream.fields, {})
-        lettering.assert_called_once()
+        stream.feed(b'{"type":"state","fields":{"speed_display_aaos":13}}\n')
+        self.assertTrue(stream.live)
+        self.assertEqual(stream.fields, {"speed_display_aaos": 13})
 
     def test_reject_invalid_frames(self):
-        for wire in (b'{"type":"state","fields":{}}\n', b"[]\n", b"invalid\n", b"X" * (MAX_LINE + 1)):
+        for wire in (b'{"type":"other"}\n', b'{"type":"state"}\n', b'{"type":"state","fields":[]}\n',
+                     b'{"type":"state","fields":{"gear_selected":{}}}\n', b"[]\n", b"invalid\n",
+                     b"X" * (MAX_LINE + 1), b"X" * (MAX_LINE + 1) + b"\n"):
             with self.subTest(wire=wire[:20]), self.assertRaises(ValueError):
                 Stream().feed(wire)
 
-    def test_reject_unexpected_lettering(self):
-        frame = lettering_frame()
-        for malformed in (dict(frame, version=3), dict(frame, png="AAAA")):
-            with self.assertRaises(ValueError):
-                Stream().feed(json.dumps(malformed).encode() + b"\n")
+    def test_first_snapshot_is_live_as_soon_as_the_line_ends(self):
+        stream = Stream()
+        stream.feed(b'{"type":"state","fields":{"speed_display_aaos":0,"gear_selected":"P"}}')
+        self.assertFalse(stream.live)
+        stream.feed(b"\n")
+        self.assertTrue(stream.live)
+        self.assertEqual(stream.fields["gear_selected"], "P")

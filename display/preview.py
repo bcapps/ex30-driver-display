@@ -1,11 +1,10 @@
 """Render the documented example through the same painter as the live Pi."""
 import argparse
-import json
 from pathlib import Path
 
 import cairo
 
-from cluster import Lettering, draw
+from cluster import draw
 
 EXAMPLE = {
     "speed_display_aaos": 0, "speed_unit": "km/h",
@@ -27,7 +26,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("day", "night"))
     parser.add_argument("output", type=Path)
-    parser.add_argument("--lettering", type=Path, help="Lettering frame from an AAOS test session")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--charging", nargs="?", const="charging",
                        choices=("charging", "plugged", "idle", "full", "fault"),
@@ -38,7 +36,6 @@ if __name__ == "__main__":
     signals = {"right": 1, "left": 2, "hazards": 3}
     parser.add_argument("--signals", choices=signals, help="Show the lit phase of the selected turn signals")
     args = parser.parse_args()
-    face = Lettering(json.loads(args.lettering.read_bytes())) if args.lettering else None
     surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1920, 480)
     fields = dict(EXAMPLE)
     if args.welcome:
@@ -57,5 +54,5 @@ if __name__ == "__main__":
             fields["soc_aaos"] = fields["usable_capacity_wh"] * fields["charge_target_pct"] / 100
     if args.signals:
         fields["turn_signal_lights"] = signals[args.signals]
-    draw(cairo.Context(surface), 1920, 480, fields, face, dark=args.mode == "night")
+    draw(cairo.Context(surface), 1920, 480, fields, dark=args.mode == "night")
     surface.write_to_png(str(args.output))

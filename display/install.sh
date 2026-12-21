@@ -18,7 +18,12 @@ then
 fi
 
 apt-get update
-apt-get install -y bluez rfkill cage seatd python3-dbus python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0 fonts-dejavu-core
+apt-get install -y bluez rfkill cage seatd python3-dbus python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0 gir1.2-pango-1.0 fonts-dejavu-core
+python3 -c 'import gi
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import PangoCairo
+if not hasattr(PangoCairo.FontMap.get_default(), "add_font_file"):
+    raise SystemExit("The display requires Pango 1.56 or later (Raspberry Pi OS Trixie).")'
 # The Raspberry Pi OS Cage build probes the Xwayland binary even for a Wayland-only client.
 apt-get install -y --no-install-recommends xwayland
 if apt-cache show python3-kms++ >/dev/null 2>&1
@@ -38,7 +43,8 @@ then
 fi
 # Raspberry Pi OS seatd grants socket access to the video group.
 usermod -aG video,render,bluetooth ex30-display
-install -d /opt/ex30-display
+install -d /opt/ex30-display/fonts
+install -m 644 fonts/*.ttf fonts/NOTICE /opt/ex30-display/fonts/
 install -m 644 app.py bluez.py cluster.py dashboard.py native.py recovery.py start-display.sh stream.py /opt/ex30-display/
 install -m 644 ex30-display.service /etc/systemd/system/
 if "$protect_card"

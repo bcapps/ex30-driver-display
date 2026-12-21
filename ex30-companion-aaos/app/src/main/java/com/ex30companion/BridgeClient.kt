@@ -22,7 +22,6 @@ import java.util.UUID
 class BridgeClient(private val context: Context, private val adapter: BluetoothAdapter,
                    private val monitor: ParkedModeMonitor) {
     private val scope = CoroutineScope(Dispatchers.IO)
-    private val lettering by lazy { DisplayLettering.frame(context.assets) }
     private var target: String? = null
     private var job: Job? = null
     private var socket: BluetoothSocket? = null
@@ -53,9 +52,6 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
                 open(address, worker)?.use { link ->
                     link.connect()
                     val writer = link.outputStream.bufferedWriter(Charsets.UTF_8)
-                    writer.write(lettering)
-                    writer.newLine()
-                    writer.flush()
                     var previous: DisplaySample? = null
                     var previousMode = -1
                     while (isActive) {

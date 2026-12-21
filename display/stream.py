@@ -2,9 +2,7 @@
 import json
 import time
 
-from cluster import Lettering
-
-MAX_LINE = 384 * 1024
+MAX_LINE = 4096
 
 
 class Stream:
@@ -14,10 +12,9 @@ class Stream:
 
     def reset(self):
         self.buffer = bytearray()
-        self.lettering = None
         self.fields = {}
         self.live = False
-        self.deadline = time.monotonic() + 15  # includes the initial lettering transfer
+        self.deadline = time.monotonic() + 3
 
     def feed(self, data):
         self.buffer.extend(data)
@@ -26,20 +23,15 @@ class Stream:
                 raise ValueError("Oversized frame")
             frame = json.loads(self.buffer[:end])
             del self.buffer[:end + 1]
-            if not isinstance(frame, dict):
-                raise ValueError("Expected a frame")
-            if frame.get("type") == "lettering" and self.lettering is None:
-                self.lettering = Lettering(frame)
-            elif frame.get("type") == "state" and self.lettering is not None:
-                fields = frame["fields"]
-                if not isinstance(fields, dict) or any(type(v) not in (str, int, float, bool) for v in fields.values()):
-                    raise ValueError("Invalid vehicle fields")
-                self.fields = fields
-                if type(fields.get("night_mode")) is bool:
-                    self.dark = fields["night_mode"]
-                self.live = True
-                self.deadline = time.monotonic() + 3
-            else:
-                raise ValueError("Unexpected frame order or type")
+            if not isinstance(frame, dict) or frame.get("type") != "state":
+                raise ValueError("Expected a vehicle snapshot")
+            fields = frame.get("fields")
+            if not isinstance(fields, dict) or any(type(v) not in (str, int, float, bool) for v in fields.values()):
+                raise ValueError("Invalid vehicle fields")
+            self.fields = fields
+            if type(fields.get("night_mode")) is bool:
+                self.dark = fields["night_mode"]
+            self.live = True
+            self.deadline = time.monotonic() + 3
         if len(self.buffer) > MAX_LINE:
             raise ValueError("Unterminated frame")

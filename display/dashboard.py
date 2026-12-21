@@ -70,7 +70,7 @@ def frame_painter(redraw, quit_loop):
             ctx.rotate(math.radians(int(rotation)))
             if rotation in ("90", "270"):
                 width, height = height, width
-        animating = draw(ctx, width, height, stream.fields, stream.lettering, dark=stream.dark,
+        animating = draw(ctx, width, height, stream.fields, dark=stream.dark,
                          message="" if stream.live else message, transition=transition if stream.live else None)
         ctx.restore()
         if present:

@@ -5,7 +5,7 @@ A Bluetooth instrument display for the Volvo EX30. A read-only Android Automotiv
 ![Day preview with range and battery on the left, a centred speed of zero and Park on the right](docs/calm-day.png)
 ![Night preview of the same instruments](docs/calm-night.png)
 
-The previews use the Pi renderer with simulated readings. The individual frames are 1920 × 480. Speed uses **Volvo Novum Regular with tabular lining digits** when available. The EX30 emulator ships Novum Regular 2.001 at `/product/fonts/VolvoNovum-Regular.ttf`. The launcher and System UI contain identical copies. Its tabular 8 and 0 are 530 and 510 font units wide and both are 712 units tall. At the 139-pixel height in Volvo’s published EX30 Calm view, those outlines predict widths of 103.5 and 99.6 pixels. The image measures 104 and 100. The 12-pixel gap comes from the image. The factory screen’s exact text-style declaration on retail 2.x remains unverified. [Volvo’s EX30 Calm view](https://www.volvocars.com/uk/cars/ex30-electric/features/) · [Volvo’s archived EX30 emulator catalog](https://web.archive.org/web/20260903221015id_/https://developer.volvocars.com/sdk/volvo-sys-img.xml)
+The previews use the Pi renderer with simulated readings. The individual frames are 1920 × 480. Speed uses **Volvo Novum Regular with tabular lining digits**. The EX30 emulator ships Novum Regular 2.001 at `/product/fonts/VolvoNovum-Regular.ttf`. The launcher and System UI contain identical copies. Its tabular 8 and 0 are 530 and 510 font units wide and both are 712 units tall. At the 139-pixel height in Volvo’s published EX30 Calm view, those outlines predict widths of 103.5 and 99.6 pixels. The image measures 104 and 100. The 12-pixel gap comes from the image. The factory screen’s exact text-style declaration on retail 2.x remains unverified. [Volvo’s EX30 Calm view](https://www.volvocars.com/uk/cars/ex30-electric/features/) · [Volvo’s archived EX30 emulator catalog](https://web.archive.org/web/20260903221015id_/https://developer.volvocars.com/sdk/volvo-sys-img.xml)
 
 Speed is centred and occupies about 34% of the wide panel’s height, following the EX90 photograph. Its digit width and spacing follow the EX30 top strip. The gear column uses Novum SemiLight and Medium. [Volvo’s EX90 photograph, p. 43](https://www.volvocars-news.ch/wp-content/uploads/2022/12/Volvo_FTM_2_2022_DE.pdf#page=43)
 
@@ -13,9 +13,11 @@ Range and battery charge sit together on the left of the driving screen, balanci
 
 The emulator’s decoded `activity_charging.xml` specifies 136 sp and 40 sp for its charging settings page. The top strip’s own font weight remains unverified. Volvo’s image shows a percent sign about 16–17 pixels tall beside 23-pixel numerals. The kiosk uses Novum’s shorter percent glyph at 72% of the digits’ visible height and aligns their bottoms. [Volvo’s EX30 Calm view](https://www.volvocars.com/uk/cars/ex30-electric/features/)
 
-For these previews the Novum glyphs were rendered locally from the archived EX30 emulator in the companion’s version 4 lettering format. The distributed app looks up the fonts on the car. When they are unavailable, it uses the bundled Inter at weight 330 for charge and 360 for speed and range. PARK uses regular-weight local sans-serif lettering, approximating the [EX30 parking brake symbol](https://www.volvocars.com/us/support/car/ex30/article/fa683eafd4b47850c0a8cc3708e5f447-717b015d4b1495b9c0a8b09739ea20ee-8664b2fa77a7e089c0a8296870d1a409/). Its exact appearance depends on the Pi’s installed fonts.
+The Pi app loads Volvo Novum Regular, SemiLight and Medium directly from [display/fonts](display/fonts). It draws the instruments and previews locally. Android sends a complete snapshot of vehicle readings as soon as Bluetooth connects. The fonts retain their [original copyright](display/fonts/NOTICE).
 
 ## Connect
+
+**Upgrading from 0.1.1?** Update both the car and the Pi to 0.1.2 to receive readings. Keep the existing pairing.
 
 1. Install the Pi display on a Raspberry Pi with Bluetooth Classic and an attached screen.
 2. Open **EX30 Driver Display** on the parked car and tap **Find display**. Grant the vehicle and Nearby devices permissions Android requests.
@@ -74,7 +76,7 @@ Day is on the left and night on the right. The examples show a warm battery at 1
 
 ## Verification
 
-Tested with Google’s Android 15 Automotive emulator and a separate ARM64 Linux VM running BlueZ and the Pi receiver. The two systems paired over virtual Bluetooth radios with Wi-Fi disabled. The display followed active charging and day/night changes. It also recovered after an Android reboot and a receiver restart, and cleared a frozen speed reading in about three seconds before reconnecting. The renderer tests cover wide and 16:9 screens. This fork has been tested in emulation only. A physical Raspberry Pi, panel and retail EX30 still need testing, including Bluetooth pairing and the availability of pack temperature and charging states. [Preview with 60 mph, 100 mi of range and 90% charge](docs/live-mph.png)
+Tested with Google’s Android 15 Automotive emulator and a separate ARM64 Linux VM running BlueZ and the Pi receiver. The two systems paired over virtual Bluetooth radios with Wi-Fi disabled. The display followed active charging and day/night changes. It also recovered after an Android reboot and a receiver restart, and cleared a frozen speed reading in about three seconds before reconnecting. The renderer tests cover wide and 16:9 screens. The 0.1.2 renderer and snapshot receiver passed their tests on a physical Pi with simulated readings. Live readings from a retail EX30 still need verification with this release. [Preview with 60 mph, 100 mi of range and 90% charge](docs/live-mph.png)
 
 After the emulated car forgot its display, the Pi rejected an incorrect screen code. Entering the correct code and approving Android’s Bluetooth request restored the live instruments with a fresh Classic pairing. A separate Raspberry Pi OS test verified that recovery allows one writable boot and that a replacement key persisted across the next read-only boot.
 

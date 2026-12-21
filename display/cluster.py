@@ -1,12 +1,16 @@
 """The Calm instrument face. All coordinates refer to its 1920 × 448 design."""
-import base64
-import io
 import math
-import struct
 import time
+from functools import lru_cache
+from pathlib import Path
 from typing import NamedTuple
 
 import cairo
+import gi
+
+gi.require_version("Pango", "1.0")
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import Pango, PangoCairo
 
 WIDTH, HEIGHT = 1920, 448
 FADE_OFFSET = 4
@@ -18,20 +22,49 @@ GEAR_X = 1868
 # EX30 daylight palette and the darker EX90 instrument background.
 DAY = ("#f0f0f0", "#444444", "#969696", "#d6d6d6", "#c52631", "#22764c")
 NIGHT = ("#10141b", "#ffffff", "#99a5b3", "#555b64", "#ff443e", "#69d99b")
-DIGITS_AND_GEARS = tuple("0123456789PRND")
-READINGS = DIGITS_AND_GEARS + ("km/h", "mph", "m/s", "mi", "km", "m", "%", "–")
 WELCOME_LABELS = ("Hello", "Brake and shift D/R to start")
 WAITING_FOR_CAR = "Waiting for car"
 CHARGE_TITLES = {
     "charging": "Charging", "plugged": "Plugged in", "waiting": "Waiting",
     "full": "Done", "fault": "Charging fault",
 }
-# Keep the version 4 tile order for cars running the existing companion.
-CAPTIONS = (
-    ("Charging", 72), ("Done in", 72), ("h", 72), ("min", 72), ("kW", 72), (".", 72),
-    ("Hello", 88), ("Press the brake and select D or R to start", 32),
-    ("Plugged in", 64), ("Target reached", 64), ("Charging fault", 64), ("READY", 64),
-)
+REGULAR = Pango.Weight.NORMAL
+LIGHT = Pango.Weight.SEMILIGHT
+MEDIUM = Pango.Weight.MEDIUM
+
+
+def font_context():
+    fonts = PangoCairo.FontMap.new()
+    directory = Path(__file__).resolve().parent / "fonts"
+    for style in ("Regular", "SemiLight", "Medium"):
+        fonts.add_font_file(str(directory / f"VolvoNovum-{style}.ttf"))
+    context = fonts.create_context()
+    context.set_round_glyph_positions(False)
+    options = cairo.FontOptions()
+    options.set_hint_metrics(cairo.HINT_METRICS_OFF)
+    options.set_hint_style(cairo.HINT_STYLE_NONE)
+    PangoCairo.context_set_font_options(context, options)
+    return context
+
+
+FONTS = font_context()
+
+
+@lru_cache(maxsize=128)
+def layout(text, size, weight=REGULAR, tracking=0):
+    font = Pango.FontDescription()
+    font.set_family("Volvo Novum")
+    font.set_weight(weight)
+    font.set_absolute_size(size * Pango.SCALE)
+    line = Pango.Layout.new(FONTS)
+    line.set_font_description(font)
+    line.set_text(text, -1)
+    attrs = Pango.AttrList()
+    attrs.insert(Pango.attr_font_features_new("case" if text == "%" else "tnum,lnum"))
+    if tracking:
+        attrs.insert(Pango.attr_letter_spacing_new(round(tracking * Pango.SCALE)))
+    line.set_attributes(attrs)
+    return line
 
 
 def number(fields, key):
@@ -53,126 +86,30 @@ class PairingPrompt(NamedTuple):
     device_name: str
 
 
-class Glyph(NamedTuple):
-    x: int
-    y: int
-    width: int
-    height: int
-    baseline: int
-    em: int
-    advance: float
+def text_width(text, size, weight=REGULAR):
+    return layout(text, size, weight).get_size()[0] / Pango.SCALE
 
 
-class Lettering:
-    """Monochrome text painted by Android. No font software is sent to the Pi."""
-    def __init__(self, frame):
-        if frame.get("version") != 4:
-            raise ValueError("Unsupported lettering")
-        instruments = READINGS + DIGITS_AND_GEARS
-        advances = frame["advances"]
-        if len(advances) != len(instruments) + len(CAPTIONS) or any(
-                type(w) not in (int, float) or not 0 < w <= (316 if i < len(instruments) else 636)
-                for i, w in enumerate(advances)):
-            raise ValueError("Invalid lettering advances")
-        caption_top = (len(instruments) + 5) // 6 * 192
-        height = caption_top + (len(CAPTIONS) + 2) // 3 * 96
-        png = base64.b64decode(frame["png"], validate=True)
-        if png[:8] != b"\x89PNG\r\n\x1a\n" or png[12:16] != b"IHDR" or png[16:24] != struct.pack(">II", 1920, height):
-            raise ValueError("Unexpected lettering image size")
-        self.surface = cairo.ImageSurface.create_from_png(io.BytesIO(png))
-        normal, selected = {}, {}
-        for i, label in enumerate(instruments):
-            face = normal if i < len(READINGS) else selected
-            baseline, em = (174, 216) if label.isdigit() else (150, 128)
-            face[label] = Glyph(i % 6 * 320, i // 6 * 192, 320, 192, baseline, em, advances[i])
-        for i, (label, em) in enumerate(CAPTIONS):
-            normal[label] = Glyph(i % 3 * 640, caption_top + i // 3 * 96, 640, 96, 72, em, advances[len(instruments) + i])
-        self.faces = (normal, normal | selected)
-        self.zero_ink = self.measure_ink(selected["0"])
-        _, digit_height, digit_bottom = self.measure_ink(normal["0"])
-        _, sign_height, sign_bottom = self.measure_ink(normal["%"])
-        self.digit_ink = (digit_height / 216, digit_bottom / 216)
-        self.percent_ink = (sign_height / 128, sign_bottom / 128)
-
-    def measure_ink(self, glyph):
-        tile = cairo.ImageSurface(cairo.FORMAT_A8, glyph.width, glyph.height)
-        ctx = cairo.Context(tile)
-        ctx.set_source_surface(self.surface, -glyph.x, -glyph.y)
-        ctx.paint()
-        tile.flush()
-        mask = bytes(tile.get_data()).translate(bytes(128) + b"\xff" * 128)
-        rows = [mask[y:y + glyph.width] for y in range(0, len(mask), tile.get_stride())]
-        ink = [(y, row.find(b"\xff"), row.rfind(b"\xff")) for y, row in enumerate(rows) if b"\xff" in row]
-        if not ink:
-            raise ValueError("Empty instrument glyph")
-        left = min(left for _, left, _ in ink)
-        right = max(right for _, _, right in ink) + 1
-        bottom = ink[-1][0] + 1
-        return right - left, bottom - ink[0][0], bottom - glyph.baseline
-
-    def glyphs(self, text, weight):
-        face = self.faces[weight]
-        return [face[text]] if text in face else [face[char] for char in text]
-
-    def draw(self, ctx, text, x, y, size, weight, align, tracking=0):
-        glyphs = self.glyphs(text, weight)
-        width = sum(g.advance * (size / g.em) for g in glyphs) + tracking * (len(glyphs) - 1)
-        ctx.save()
-        ctx.translate(x - width * align, y)
-        for glyph in glyphs:
-            scale = size / glyph.em
-            ctx.save()
-            ctx.scale(scale, scale)
-            ctx.rectangle(-4, -glyph.baseline, glyph.width, glyph.height)
-            ctx.clip()
-            ctx.mask_surface(self.surface, -4 - glyph.x, -glyph.baseline - glyph.y)
-            ctx.restore()
-            ctx.translate(glyph.advance * scale + tracking, 0)
-        ctx.restore()
-        return width
-
-
-def text_width(ctx, text, size, lettering=None, weight=0):
-    if lettering is not None:
-        return sum(g.advance * (size / g.em) for g in lettering.glyphs(text, weight))
-    ctx.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL,
-                         cairo.FONT_WEIGHT_BOLD if weight else cairo.FONT_WEIGHT_NORMAL)
-    ctx.set_font_size(size)
-    return ctx.text_extents(text)[4]
-
-
-def paint_text(ctx, text, x, y, size, color, lettering=None, weight=0, align=0):
+def paint_text(ctx, text, x, y, size, color, *, weight=REGULAR, align=0, tracking=0):
+    line = layout(text, size, weight, tracking)
+    width = line.get_size()[0] / Pango.SCALE
     set_color(ctx, color)
-    if lettering is not None:
-        return lettering.draw(ctx, text, x, y, size, weight, align)
-    # Setup messages and standalone previews use the local font.
-    width = text_width(ctx, text, size, weight=weight)
-    ctx.move_to(x - width * align, y)
-    ctx.show_text(text)
+    ctx.move_to(x - width * align, y - line.get_baseline() / Pango.SCALE)
+    PangoCairo.show_layout(ctx, line)
     return width
 
 
-def paint_speed(ctx, text, face_height, ink, lettering):
+def paint_speed(ctx, text, face_height, ink):
+    # Volvo's tabular zero is 100 by 139 pixels with 114 pixels between digit centres.
+    zero = layout("0", 216)
+    bounds, logical = zero.get_extents()
+    height = 0.34 * face_height
     ctx.save()
-    if lettering is None:
-        ctx.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
-        ctx.set_font_size(216)
-        _, top, width, height, _, _ = ctx.text_extents("0")
-        descent = top + height
-    else:
-        width, height, descent = lettering.zero_ink
-    # EX90 Calm supplies the size and placement. The EX30 strip's zero is
-    # 100 by 139 pixels, with 12 pixels of clear space after the preceding 8.
-    ink_height = 0.34 * face_height
     ctx.translate(954, HEIGHT / 2 + 0.148 * face_height)
-    ctx.scale(0.72 * ink_height / width, ink_height / height)
-    if lettering is None:
-        paint_text(ctx, text, 0, -descent, 216, ink, align=0.5)
-    else:
-        set_color(ctx, ink)
-        # The centres of the 8 and 0 are 114 pixels apart for a 100-pixel-wide zero.
-        tracking = 1.14 * width - lettering.faces[1]["0"].advance
-        lettering.draw(ctx, text, 0, -descent, 216, 1, 0.5, tracking=tracking)
+    ctx.scale(0.72 * height * Pango.SCALE / bounds.width, height * Pango.SCALE / bounds.height)
+    baseline = (zero.get_baseline() - bounds.y - bounds.height) / Pango.SCALE
+    tracking = (1.14 * bounds.width - logical.width) / Pango.SCALE
+    paint_text(ctx, text, 0, baseline, 216, ink, align=0.5, tracking=tracking)
     ctx.restore()
 
 
@@ -223,7 +160,7 @@ def cold_pack(fields):
     return celsius is not None and celsius < 0
 
 
-def gear_column(ctx, gear, ink, track, lettering):
+def gear_column(ctx, gear, ink, track):
     if gear not in ("P", "R", "N", "D"):
         return
     # Park replaces Neutral in the centre slot.
@@ -235,7 +172,7 @@ def gear_column(ctx, gear, ink, track, lettering):
             ctx.new_path()
             ctx.arc(GEAR_X, y, 28, 0, math.tau)
             ctx.fill()
-        paint_text(ctx, letter, GEAR_X, y + 14, 40, ink, lettering, weight=int(chosen), align=0.5)
+        paint_text(ctx, letter, GEAR_X, y + 14, 40, ink, weight=MEDIUM if chosen else LIGHT, align=0.5)
 
 
 def turn_arrows(ctx, mask, color):
@@ -317,21 +254,24 @@ def battery_percent(fields):
 
 class PercentLabel:
     """A number and a smaller percent sign aligned at the bottom of their ink."""
-    def __init__(self, ctx, value, size, lettering):
+    def __init__(self, value, size):
         self.text = whole(value)
         self.size = size
-        self.lettering = lettering
-        digit_height, digit_bottom = lettering.digit_ink if lettering else (0.72, 0)
-        sign_height, sign_bottom = lettering.percent_ink if lettering else (0.72, 0)
-        self.sign_size = size * 0.72 * digit_height / sign_height
-        self.sign_y = size * digit_bottom - self.sign_size * sign_bottom
-        self.sign_x = text_width(ctx, self.text, size, lettering) + size * (2 / 39)
-        self.width = self.sign_x + text_width(ctx, "%", self.sign_size, lettering)
-        self.baseline_from_center = size * (digit_height / 2 - digit_bottom)
+        digit = layout("0", size, LIGHT)
+        sign = layout("%", size, LIGHT)
+        digit_ink = digit.get_extents()[0]
+        sign_ink = sign.get_extents()[0]
+        scale = 0.72 * digit_ink.height / sign_ink.height
+        self.sign_size = size * scale
+        bottom = digit_ink.y + digit_ink.height - digit.get_baseline()
+        self.sign_y = (bottom - scale * (sign_ink.y + sign_ink.height - sign.get_baseline())) / Pango.SCALE
+        self.sign_x = text_width(self.text, size, LIGHT) + size * (2 / 39)
+        self.width = self.sign_x + text_width("%", self.sign_size, LIGHT)
+        self.baseline_from_center = (digit_ink.height / 2 - bottom) / Pango.SCALE
 
     def paint(self, ctx, x, y, ink):
-        paint_text(ctx, self.text, x, y, self.size, ink, self.lettering)
-        paint_text(ctx, "%", x + self.sign_x, y + self.sign_y, self.sign_size, ink, self.lettering)
+        paint_text(ctx, self.text, x, y, self.size, ink, weight=LIGHT)
+        paint_text(ctx, "%", x + self.sign_x, y + self.sign_y, self.sign_size, ink, weight=LIGHT)
 
 
 def display_mode(fields):
@@ -370,7 +310,7 @@ def charging_details(fields):
         yield (f"{kw:.1f}".removesuffix(".0") if kw < 10 else whole(kw), "kW")
 
 
-def paint_parked(ctx, fields, lettering, face_height, dark, mode):
+def paint_parked(ctx, fields, face_height, dark, mode):
     ink = NIGHT[1] if dark else "#2e2e2e"
     percent = battery_percent(fields)
     bar_top = HEIGHT / 2 - 0.29 * face_height
@@ -389,28 +329,26 @@ def paint_parked(ctx, fields, lettering, face_height, dark, mode):
         ctx.fill()
 
     if mode == "welcome":
-        paint_text(ctx, WELCOME_LABELS[0], 320, 211, 88, ink, lettering, weight=1)
+        paint_text(ctx, WELCOME_LABELS[0], 320, 211, 88, ink, weight=MEDIUM)
         paint_text(ctx, WELCOME_LABELS[1], 320, 268, 32, ink)
         odometer = distance_reading(fields, "odometer_m")
         if odometer:
             value, unit = odometer
             x = PARKED_ENERGY_X
             for token in f"{int(value):,}".split(",") + [unit]:
-                x += paint_text(ctx, token, x, 361, 28, ink, lettering) + 6
-        paint_energy(ctx, fields, lettering, dark, mode)
+                x += paint_text(ctx, token, x, 361, 28, ink, weight=LIGHT) + 6
+        paint_energy(ctx, fields, dark, mode)
         return
 
-    # New captions use the Pi's installed sans face when absent from the car's atlas.
     title = CHARGE_TITLES[mode]
-    title_face = None if mode in ("waiting", "full") else lettering
-    paint_text(ctx, title, 320, 211, 88, ink, title_face)
+    paint_text(ctx, title, 320, 211, 88, ink)
     if mode == "fault":
         paint_text(ctx, "Charging interrupted", 320, 268, 32, ink)
     elif mode == "charging":
         x = 320
         for group in charging_details(fields):
             for token in group:
-                x += paint_text(ctx, token, x, 268, 36, ink, lettering) + 7
+                x += paint_text(ctx, token, x, 268, 36, ink, weight=LIGHT) + 7
             x += 22
 
     target = number(fields, "charge_target_pct")
@@ -420,14 +358,14 @@ def paint_parked(ctx, fields, lettering, face_height, dark, mode):
         set_color(ctx, ink)
         ctx.rectangle(max(0, marker - 3), bar_bottom - tick_height, 6, tick_height)
         ctx.fill()
-        limit = PercentLabel(ctx, target, 36, lettering)
+        limit = PercentLabel(target, 36)
         label_x = marker - 12 - limit.width
         if label_x < 0:
             label_x = marker + 12
         limit.paint(ctx, label_x, bar_bottom - tick_height / 2 + limit.baseline_from_center, ink)
 
 
-def paint_energy(ctx, fields, lettering, dark, mode):
+def paint_energy(ctx, fields, dark, mode):
     left = DRIVING_ENERGY_X if mode == "driving" else PARKED_ENERGY_X
     ink = NIGHT[1] if dark else DAY[1]
     distance = distance_reading(fields, "range_m_aaos")
@@ -435,10 +373,10 @@ def paint_energy(ctx, fields, lettering, dark, mode):
         value, unit = distance
         digits = whole(value)
         # Metres can take six digits in the same space as three miles or km digits.
-        width = text_width(ctx, digits, 88, lettering, weight=1)
+        width = text_width(digits, 88)
         size = 88 * min(1, 200 / width)
-        advance = paint_text(ctx, digits, left, 200, size, ink, lettering, weight=1)
-        paint_text(ctx, unit, left + advance + 5, 200, 33, ink, lettering)
+        advance = paint_text(ctx, digits, left, 200, size, ink)
+        paint_text(ctx, unit, left + advance + 5, 200, 33, ink, weight=LIGHT)
 
     percent = battery_percent(fields)
     low = fields.get("battery_low")
@@ -447,28 +385,28 @@ def paint_energy(ctx, fields, lettering, dark, mode):
         battery(ctx, left + 4, 230, percent, battery_ink(percent, low, dark))
         x = left + 69
         if percent is None:
-            x += paint_text(ctx, "–", x, 257, 44, ink, lettering)
+            x += paint_text(ctx, "–", x, 257, 44, ink)
         else:
-            label = PercentLabel(ctx, percent, 44, lettering)
+            label = PercentLabel(percent, 44)
             label.paint(ctx, x, 257, ink)
             x += label.width
         if cold:
             snowflake(ctx, x + 26, 241, 16, ink)
 
 
-def paint_driving(ctx, fields, lettering, face_height, dark):
+def paint_driving(ctx, fields, face_height, dark):
     _, ink, _, track, _, regen = NIGHT if dark else DAY
     speed = number(fields, "speed_display_aaos")
     unit = fields.get("speed_unit", "km/h")
     factor = {"mph": 3600 / 1609.344, "km/h": 3.6, "m/s": 1}.get(unit)
     if speed is not None and factor is not None:
-        paint_speed(ctx, whole(abs(speed) * factor), face_height, ink, lettering)
-        paint_text(ctx, unit, 954, 351, 37, ink, lettering, align=0.5)
+        paint_speed(ctx, whole(abs(speed) * factor), face_height, ink)
+        paint_text(ctx, unit, 954, 351, 37, ink, align=0.5)
     else:
-        paint_text(ctx, "–", 954, 291, 210, ink, lettering, align=0.5)
+        paint_text(ctx, "–", 954, 291, 210, ink, align=0.5)
 
     if fields.get("start_cue") == "ready" and fields.get("gear_selected") in ("D", "R"):
-        paint_text(ctx, "READY", DRIVING_ENERGY_X, 302, 26, "#70bd85" if dark else "#208a44", lettering)
+        paint_text(ctx, "READY", DRIVING_ENERGY_X, 302, 26, "#70bd85" if dark else "#208a44")
     power = number(fields, "battery_power_mw")
     if power is not None:
         power_meter(ctx, power, ink, track, regen)
@@ -507,7 +445,7 @@ def fade(ctx, opacity, painter, *args):
         ctx.restore()
 
 
-def draw(ctx, width, height, fields, lettering=None, *, dark=False, message="", transition=None):
+def draw(ctx, width, height, fields, *, dark=False, message="", transition=None):
     bg, ink, secondary, track, brake, green = NIGHT if dark else DAY
     mode = display_mode(fields)
     progress = transition.progress(mode) if transition else 1
@@ -521,7 +459,7 @@ def draw(ctx, width, height, fields, lettering=None, *, dark=False, message="", 
     ctx.scale(scale, scale)
     if isinstance(message, PairingPrompt):
         paint_text(ctx, "In the car, select", WIDTH / 2, HEIGHT / 2 - 20, 38, secondary, align=0.5)
-        paint_text(ctx, message.device_name, WIDTH / 2, HEIGHT / 2 + 64, 72, ink, weight=1, align=0.5)
+        paint_text(ctx, message.device_name, WIDTH / 2, HEIGHT / 2 + 64, 72, ink, weight=MEDIUM, align=0.5)
         ctx.restore()
         return False
     if message == WAITING_FOR_CAR:
@@ -541,21 +479,21 @@ def draw(ctx, width, height, fields, lettering=None, *, dark=False, message="", 
         return True
     face_height = min(height / scale, WIDTH / 4)
     if mode != "driving":
-        fade(ctx, progress, paint_parked, fields, lettering, face_height, dark, mode)
+        fade(ctx, progress, paint_parked, fields, face_height, dark, mode)
         if mode in CHARGE_TITLES:
-            paint_energy(ctx, fields, lettering, dark, mode)
+            paint_energy(ctx, fields, dark, mode)
     else:
-        paint_driving(ctx, fields, lettering, face_height, dark)
-        paint_energy(ctx, fields, lettering, dark, mode)
+        paint_driving(ctx, fields, face_height, dark)
+        paint_energy(ctx, fields, dark, mode)
         if progress < 1 and transition.previous == "welcome":
             ctx.push_group()
             set_color(ctx, bg)
             ctx.paint()
             ctx.translate(0, FADE_OFFSET * transition.departure * progress)
-            fade(ctx, transition.departure, paint_parked, fields, lettering, face_height, dark, "welcome")
+            fade(ctx, transition.departure, paint_parked, fields, face_height, dark, "welcome")
             ctx.pop_group_to_source()
             ctx.paint_with_alpha(1 - progress)
-    gear_column(ctx, fields.get("gear_selected"), ink, track, lettering)
+    gear_column(ctx, fields.get("gear_selected"), ink, track)
     if fields.get("parking_brake") is True:
         paint_text(ctx, "PARK", GEAR_X + 12, 53, 39, brake, align=1)
     if fields.get("charge_port_connected") is True:
