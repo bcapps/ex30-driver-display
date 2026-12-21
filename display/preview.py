@@ -16,7 +16,7 @@ EXAMPLE = {
 
 CHARGING_EXAMPLE = {
     "charge_state": "charging", "charge_port_connected": True,
-    "gear_selected": "P", "speed_display_aaos": 0,
+    "gear_selected": "P", "speed_display_aaos": 0, "parking_brake": True,
     "soc_aaos": 96000, "usable_capacity_wh": 150000,
     "range_m_aaos": 384000, "distance_unit": "km", "battery_power_mw": 22_000_000,
     "charge_seconds_remaining": 4500, "charge_target_pct": 90,
@@ -29,10 +29,12 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--lettering", type=Path, help="Lettering frame from an AAOS test session")
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--charging", nargs="?", const="charging", choices=("charging", "idle", "full", "fault"),
+    modes.add_argument("--charging", nargs="?", const="charging",
+                       choices=("charging", "plugged", "idle", "full", "fault"),
                        help="Show a parked charging state (defaults to active charging)")
     modes.add_argument("--welcome", action="store_true", help="Show the pre-drive greeting")
     modes.add_argument("--ready", action="store_true", help="Show the first shift into Drive")
+    modes.add_argument("--gear", choices="PRND", help="Show the driving instruments in this gear")
     signals = {"right": 1, "left": 2, "hazards": 3}
     parser.add_argument("--signals", choices=signals, help="Show the lit phase of the selected turn signals")
     args = parser.parse_args()
@@ -43,9 +45,15 @@ if __name__ == "__main__":
         fields.update(start_cue="welcome", odometer_m=1_897_750)
     elif args.ready:
         fields.update(start_cue="ready", gear_selected="D", parking_brake=False)
+    elif args.gear:
+        fields.update(gear_selected=args.gear, parking_brake=args.gear == "P")
     elif args.charging:
         fields = dict(CHARGING_EXAMPLE, charge_state=args.charging)
-        if args.charging == "full":
+        if args.charging == "plugged":
+            del fields["charge_state"], fields["battery_power_mw"]
+        elif args.charging == "fault":
+            fields.update(soc_aaos=123000, range_m_aaos=321868.8, distance_unit="mi")
+        elif args.charging == "full":
             fields["soc_aaos"] = fields["usable_capacity_wh"] * fields["charge_target_pct"] / 100
     if args.signals:
         fields["turn_signal_lights"] = signals[args.signals]

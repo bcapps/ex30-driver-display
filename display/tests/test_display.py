@@ -108,13 +108,13 @@ class InstrumentTests(unittest.TestCase):
                         return [y for y in range(top, bottom) if any(
                             abs((pixels[y * 1920 + x] & 255) - bg) > 30 for x in range(left, right))]
 
-                    self.assertAlmostEqual(len(ink_rows(192, 226, 145, 215)), 45, delta=1)
-                    digit = ink_rows(261, 285)
-                    sign = ink_rows(286, 326)
-                    self.assertAlmostEqual(len(digit), 28, delta=1)
+                    self.assertAlmostEqual(len(ink_rows(192, 242, 125, 215)), 63, delta=1)
+                    digit = ink_rows(261, 287)
+                    sign = ink_rows(288, 322)
+                    self.assertAlmostEqual(len(digit), 31, delta=1)
                     self.assertAlmostEqual(len(sign) / len(digit), 0.72, delta=0.06)
                     self.assertAlmostEqual(digit[-1], sign[-1], delta=1)
-                    self.assertFalse(ink_rows(1338, 1510, 145, 280))
+                    self.assertFalse(ink_rows(1450, 1658, 145, 280))
 
     def test_independent_units_and_reverse_speed(self):
         self.assertEqual(labels({"speed_display_aaos": -26.8224, "speed_unit": "mph",
@@ -122,7 +122,7 @@ class InstrumentTests(unittest.TestCase):
                          ["60", "mph", "161", "km"])
         self.assertEqual(labels({"range_m_aaos": 160934.4, "distance_unit": "mi"}), ["–", "100", "mi"])
 
-    def test_ready_aligns_with_range_only_during_a_reported_departure(self):
+    def test_ready_left_of_speed_only_during_a_reported_departure(self):
         fields = {"speed_display_aaos": 0, "soc_aaos": 90, "usable_capacity_wh": 100, "range_m_aaos": 305000}
         for dark in (False, True):
             for gear in ("P", "N", "D", "R"):
@@ -136,7 +136,9 @@ class InstrumentTests(unittest.TestCase):
                             _, _, x, y, size, color, _ = calls["READY"]
                             self.assertEqual(x, calls["305"][2])
                             self.assertGreater(y - size, calls["%"][3])
-                            self.assertLess(size, calls["90"][4])
+                            self.assertEqual((y, size), (302, 26))
+                            ready = next(call for call in text.call_args_list if call.args[1] == "READY")
+                            self.assertFalse(ready.kwargs.get("weight"))
                             self.assertGreater(int(color[3:5], 16), max(int(color[1:3], 16), int(color[5:], 16)))
 
     def test_usable_capacity_and_unknown_signals(self):
@@ -146,12 +148,37 @@ class InstrumentTests(unittest.TestCase):
         self.assertEqual(labels({"soc_aaos": 45, "gear_selected": "UNKNOWN", "speed_display_aaos": float("nan")}), ["–"])
         self.assertEqual(labels({"speed_display_aaos": 0}), ["0", "km/h"])
 
-    def test_parking_brake_independent_of_selected_gear(self):
-        with patch("cluster.parking_brake") as brake:
-            cluster.draw(canvas(), 960, 240, {"gear_selected": "P"})
-            brake.assert_not_called()
-            cluster.draw(canvas(), 960, 240, {"parking_brake": True})
-            brake.assert_called_once()
+    def test_selected_gear_and_independent_brake_on_all_faces(self):
+        parked = {"gear_selected": "P", "speed_display_aaos": 0}
+        faces = [parked, dict(parked, start_cue="welcome"), *({"gear_selected": g} for g in "RND")]
+        for state in (None, "idle", "charging", "full", "fault"):
+            faces.append(dict(parked, charge_state=state, charge_port_connected=True))
+        face = cluster.Lettering(lettering_frame())
+        for fields in faces:
+            gear = fields["gear_selected"]
+            for dark in (True, False):
+                for brake in (True, False):
+                    with self.subTest(fields=fields, dark=dark, brake=brake), patch(
+                            "cluster.paint_text", wraps=cluster.paint_text) as text:
+                        ctx = canvas()
+                        cluster.draw(ctx, 960, 240, dict(fields, parking_brake=brake), face, dark=dark)
+                        calls = {call.args[1]: call for call in text.call_args_list}
+                        self.assertEqual("PARK" in calls, brake)
+                        if brake:
+                            self.assertEqual(calls["PARK"].args[5], (cluster.NIGHT if dark else cluster.DAY)[4])
+                            self.assertLess(calls["PARK"].args[3], calls["R"].args[3])
+                            self.assertFalse(calls["PARK"].kwargs.get("weight"))
+                        column = [letter for letter in calls if letter in ("P", "R", "N", "D")]
+                        self.assertEqual("".join(column), "RPD" if gear == "P" else "RND")
+                        self.assertEqual([g for g in column if calls[g].kwargs["weight"]], [gear])
+                        surface = ctx.get_target()
+                        surface.flush()
+                        pixels = memoryview(surface.get_data()).cast("I")
+                        for i, letter in enumerate(column):
+                            self.assertEqual(pixels[(82 + 30 * i) * 960 + 934] != pixels[0], gear == letter)
+                        plug = any(pixels[y * 960 + 934] != pixels[0] for y in range(200, 225))
+                        self.assertEqual(plug, fields.get("charge_port_connected", False))
+        self.assertEqual(labels({"parking_brake": True}), ["–", "PARK"])
 
     def test_turn_arrows_follow_each_reported_lamp_on_every_face(self):
         parked = {"gear_selected": "P", "speed_display_aaos": 0, "start_cue": "welcome"}
@@ -187,25 +214,38 @@ class InstrumentTests(unittest.TestCase):
                 fields = dict(parked, distance_unit=unit)
                 if metres is not None:
                     fields["odometer_m"] = metres
-                self.assertEqual(labels(fields), [*cluster.WELCOME_LABELS, *expected])
+                self.assertEqual(labels(fields), [*cluster.WELCOME_LABELS, *expected, *"RPD"])
         for changes in ({"gear_selected": "D"}, {"start_cue": "ready", "gear_selected": "R"},
                         {"charge_state": "charging"}, {"charge_port_connected": True}):
             with self.subTest(changes=changes):
                 self.assertNotIn("897", labels(dict(parked, odometer_m=897_000, **changes)))
 
-    def test_parking_brake_does_not_join_the_previous_text_path(self):
-        fields = {"gear_selected": "P", "speed_display_aaos": 0, "soc_aaos": 64, "usable_capacity_wh": 100}
-        for welcome in (False, True):
-            rows = []
-            for engaged in (False, True):
-                ctx = canvas()
-                cluster.draw(ctx, 960, 240, dict(fields, start_cue="welcome" if welcome else None, parking_brake=engaged))
-                surface = ctx.get_target()
-                surface.flush()
-                stride = surface.get_stride()
-                rows.append(bytes(surface.get_data()[80 * stride:81 * stride]))
-            with self.subTest(welcome=welcome):
-                self.assertTrue(rows[0] == rows[1], "A stroke from the parking brake crossed the display")
+    def test_parked_bar_follows_charge_and_only_active_charging_pulses(self):
+        parked = {"gear_selected": "P", "speed_display_aaos": 0, "usable_capacity_wh": 100}
+        for dark in (True, False):
+            for state in ("welcome", "plugged", "idle", "charging", "full", "fault"):
+                fields = dict(parked, start_cue="welcome")
+                if state != "welcome":
+                    fields["charge_port_connected"] = True
+                    if state != "plugged":
+                        fields["charge_state"] = state
+
+                def sample(value, now):
+                    ctx = canvas()
+                    with patch("cluster.time.monotonic", return_value=now):
+                        cluster.draw(ctx, 960, 240, dict(fields, soc_aaos=value), dark=dark)
+                    surface = ctx.get_target()
+                    surface.flush()
+                    pixels = memoryview(surface.get_data()).cast("I")
+                    return tuple(pixels[65 * 960 + x] for x in (10, 450, 455))
+
+                with self.subTest(state=state, dark=dark):
+                    fill, before, after = sample(50, 0)
+                    self.assertEqual(before, fill)
+                    self.assertNotEqual(after, fill)
+                    self.assertEqual(sample(None, 0), (after,) * 3)
+                    self.assertEqual(sample(0, 0), (after,) * 3)
+                    self.assertEqual(sample(50, 2)[0] != fill, state == "charging")
 
     def test_charging_from_vehicle_state_or_parked_power_reading(self):
         plugged = {"charge_port_connected": True, "gear_selected": "P", "speed_display_aaos": 0}
@@ -215,7 +255,7 @@ class InstrumentTests(unittest.TestCase):
         self.assertEqual(cluster.display_mode({"charge_state": "charging"}), "charging")
         self.assertEqual(cluster.display_mode({"battery_power_mw": 22_000_000}), "driving")
         self.assertEqual(cluster.display_mode({"charge_state": "idle", "gear_selected": "P"}), "driving")
-        for state, mode in (("idle", "plugged"), ("charging", "charging"), ("full", "full"), ("fault", "fault")):
+        for state, mode in (("idle", "waiting"), ("charging", "charging"), ("full", "full"), ("fault", "fault")):
             fields = dict(plugged, charge_state=state, battery_power_mw=22_000_000)
             self.assertEqual(cluster.display_mode(fields), mode)
             for change in ({"charge_port_connected": False}, {"gear_selected": "D"}, {"gear_selected": "R"},
@@ -234,10 +274,10 @@ class InstrumentTests(unittest.TestCase):
         self.assertEqual(cluster.display_mode({"gear_selected": "P", "speed_display_aaos": 0}), "driving")
         self.assertEqual(cluster.display_mode(dict(parked, charge_state="charging")), "charging")
         self.assertEqual(cluster.display_mode(dict(parked, charge_port_connected=True)), "plugged")
-        self.assertEqual(labels(parked), list(cluster.WELCOME_LABELS))
+        self.assertEqual(labels(parked), [*cluster.WELCOME_LABELS, *"RPD"])
         self.assertEqual(labels(dict(parked, soc_aaos=64, usable_capacity_wh=100,
                                      range_m_aaos=160934.4, distance_unit="mi")),
-                         [*cluster.WELCOME_LABELS, "100", "mi", "64", "%"])
+                         [*cluster.WELCOME_LABELS, "100", "mi", "64", "%", *"RPD"])
 
     @patch("cluster.time.monotonic")
     def test_welcome_entrance_and_interrupted_handoff(self, clock):
@@ -251,9 +291,9 @@ class InstrumentTests(unittest.TestCase):
                 animating = cluster.draw(canvas(), 960, 240, fields, transition=transition)
             return animating, [call.args[1] for call in text.call_args_list]
 
-        self.assertEqual(frame(1, parked), (True, []))
-        self.assertEqual(frame(1.12, parked), (True, list(cluster.WELCOME_LABELS)))
-        self.assertEqual(frame(2, parked), (False, list(cluster.WELCOME_LABELS)))
+        self.assertEqual(frame(1, parked), (True, list("RPD")))
+        self.assertEqual(frame(1.12, parked), (True, [*cluster.WELCOME_LABELS, *"RPD"]))
+        self.assertEqual(frame(2, parked), (False, [*cluster.WELCOME_LABELS, *"RPD"]))
         self.assertTrue(frame(3, moving)[0])
         self.assertFalse(frame(4, moving)[0])
         transition.progress(None)  # Lost the connection while driving.
@@ -266,7 +306,7 @@ class InstrumentTests(unittest.TestCase):
         self.assertNotIn("897", frame(9, moving)[1])  # A withdrawn reading also clears during the fade.
 
     @patch("cluster.time.monotonic")
-    def test_whole_welcome_crossfades_over_the_live_driving_face(self, clock):
+    def test_welcome_crossfades_energy_from_right_to_left_while_gear_stays_live(self, clock):
         parked = {"start_cue": "welcome", "gear_selected": "P", "speed_display_aaos": 0,
                   "range_m_aaos": 128_000, "soc_aaos": 31, "usable_capacity_wh": 100, "odometer_m": 1_897_000}
         selected = dict(parked, gear_selected="D", range_m_aaos=127_000)
@@ -277,36 +317,41 @@ class InstrumentTests(unittest.TestCase):
             cluster.draw(ctx, 960, 240, fields, dark=dark, transition=transition)
             return ctx.get_target()
 
-        def pixels(surface):
+        def pixels(surface, left, right):
             surface.flush()
-            return bytes(surface.get_data())
+            data = bytes(surface.get_data())
+            stride = surface.get_stride()
+            return b"".join(data[row + left * 4:row + right * 4] for row in range(0, len(data), stride))
 
         for dark in (False, True):
             with self.subTest(dark=dark):
                 transition = cluster.FaceTransition()
                 clock.return_value = 0
                 render(parked, transition)
-                welcome = render(parked)
+                welcome = render(dict(parked, range_m_aaos=127_000))
                 clock.return_value = 1
-                self.assertTrue(pixels(render(selected, transition)) == pixels(welcome))
+                start = render(selected, transition)
+                self.assertTrue(pixels(start, 0, 900) == pixels(welcome, 0, 900))
+                self.assertTrue(pixels(start, 920, 960) == pixels(render(selected), 920, 960))
 
                 clock.return_value = 1.16
-                actual = pixels(render(moving, transition))
+                actual = render(moving, transition)
                 expected = render(moving)
+                # The shared instruments stay sharp over the fading backdrop.
+                self.assertTrue(pixels(actual, 920, 960) == pixels(expected, 920, 960))
                 ctx = cairo.Context(expected)
-                # Half of the 4 px exit motion is one device pixel on this half-size canvas.
                 ctx.set_source_surface(welcome, 0, 1)
                 ctx.paint_with_alpha(0.5)
-                self.assertTrue(all(abs(a - b) <= 1 for a, b in zip(actual, pixels(expected))),
-                                "Every instrument should follow the same dissolve")
+                self.assertTrue(all(abs(a - b) <= 1 for a, b in zip(
+                    pixels(actual, 0, 855), pixels(expected, 0, 855))))
 
                 clock.return_value = 1.33
-                self.assertTrue(pixels(render(moving, transition)) == pixels(render(moving)))
+                self.assertTrue(pixels(render(moving, transition), 0, 960) == pixels(render(moving), 0, 960))
                 clock.return_value = 2
                 render(parked, transition)
                 clock.return_value = 2.08
-                partial_welcome = pixels(render(parked, transition))
-                self.assertTrue(pixels(render(moving, transition)) == partial_welcome)
+                partial_welcome = pixels(render(parked, transition), 0, 700)
+                self.assertTrue(pixels(render(moving, transition), 0, 700) == partial_welcome)
 
     def test_complete_lettering_includes_every_caption(self):
         frame = lettering_frame()
@@ -323,27 +368,22 @@ class InstrumentTests(unittest.TestCase):
         fields = {"charge_state": "charging", "soc_aaos": 32_000, "usable_capacity_wh": 50_000,
                   "range_m_aaos": 160934.4, "distance_unit": "mi", "battery_power_mw": 7_200_000,
                   "charge_target_pct": 90, "charge_seconds_remaining": 4450}
-        self.assertEqual(labels(fields), ["Charging", "100", "mi", "Done in", "1", "h", "15", "min",
-                                           "7.2", "kW", "64", "%", "90", "%"])
+        self.assertEqual(labels(fields), ["Charging", "Done in", "1", "h", "15", "min", "7.2", "kW",
+                                           "90", "%", "100", "mi", "64", "%"])
         self.assertEqual(labels({"charge_state": "charging", "battery_power_mw": -1_000_000,
                                  "charge_target_pct": 150, "charge_seconds_remaining": 0}), ["Charging", "–"])
-        self.assertEqual(list(cluster.charging_details({"charge_seconds_remaining": 3600}, "charging")), [["Done in", "1", "h"]])
-        self.assertEqual(list(cluster.charging_details({"charge_seconds_remaining": 1}, "charging")), [["Done in", "1", "min"]])
+        self.assertEqual(list(cluster.charging_details({"charge_seconds_remaining": 3600})), [["Done in", "1", "h"]])
+        self.assertEqual(list(cluster.charging_details({"charge_seconds_remaining": 1})), [["Done in", "1", "min"]])
 
-    def test_parked_charge_labels_and_fixed_fill(self):
+    def test_parked_charge_labels(self):
         fields = dict(charge_port_connected=True, charge_target_pct=80, soc_aaos=80, usable_capacity_wh=100,
                       charge_seconds_remaining=70, battery_power_mw=7_000_000)
-        for state, title in (("idle", "Plugged in"), ("full", "Target reached"), ("fault", "Charging fault")):
+        for state, titles in (("idle", ["Waiting"]), ("full", ["Done"]),
+                              ("fault", ["Charging fault", "Charging interrupted"])):
             sample = dict(fields, charge_state=state)
-            self.assertEqual(labels(sample), [title, "80", "%", "80", "%"])
-            for dark in (True, False):
-                def render(now):
-                    ctx = canvas()
-                    with patch("cluster.time.monotonic", return_value=now):
-                        cluster.draw(ctx, 960, 240, sample, dark=dark)
-                    return bytes(ctx.get_target().get_data())
-                self.assertTrue(render(0) == render(2))
-        self.assertEqual(labels({"charge_state": "fault"}), ["Charging fault", "–"])
+            self.assertEqual(labels(sample), [*titles, "80", "%", "80", "%"])
+        self.assertEqual(labels({"charge_port_connected": True}), ["Plugged in", "–"])
+        self.assertEqual(labels({"charge_state": "fault"}), ["Charging fault", "Charging interrupted", "–"])
 
     def test_battery_warning_bands_and_vehicle_flag(self):
         for dark in (False, True):
@@ -415,8 +455,8 @@ class InstrumentTests(unittest.TestCase):
             cluster.draw(ctx, 960, 240, fields)
             surface = ctx.get_target()
             surface.flush()
-            # At this size the limit marker starts on row 176.
-            return bytes(surface.get_data()[:176 * surface.get_stride()])
+            # At this size the limit marker starts on row 175.
+            return bytes(surface.get_data()[:175 * surface.get_stride()])
 
         for charge in (64, None):
             reference = above_marker(charge, 90)
@@ -446,16 +486,13 @@ class InstrumentTests(unittest.TestCase):
                         self.assertTrue(ink(12, 100, 350, 395))
                         continue
 
-                    # The current reading keeps its place from the original 90% layout.
-                    digit = [y for _, y in ink(1427, 1563, 130, 290)]
-                    sign = [y for _, y in ink(1563, 1627, 130, 290)]
-                    self.assertAlmostEqual((max(sign) - min(sign)) / (max(digit) - min(digit)), 0.25, delta=0.02)
-                    self.assertAlmostEqual(max(sign), max(digit), delta=1)
-                    self.assertFalse(ink(1627, 1707, 130, 290))
-                    self.assertFalse(ink(marker + 2, marker + 100, 350, 395))
-                    xs, ys = zip(*ink(marker - 112, marker - 2, 350, 395))
+                    # The battery and percentage stay aligned independently of the target.
+                    self.assertTrue(ink(1450, 1510, 235, 280))
+                    self.assertTrue(ink(1519, 1545, 235, 280))
+                    self.assertFalse(ink(marker + 4, marker + 100, 350, 395))
+                    xs, ys = zip(*ink(marker - 112, marker - 4, 350, 395))
                     self.assertLessEqual(max(xs), marker - 10)
-                    self.assertAlmostEqual((min(ys) + max(ys)) / 2, 373.5, delta=2)
+                    self.assertAlmostEqual((min(ys) + max(ys)) / 2, 371.5, delta=2)
 
 
 class StreamTests(unittest.TestCase):

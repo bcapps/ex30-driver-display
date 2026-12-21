@@ -120,7 +120,9 @@ python3 display/preview.py night /tmp/ex30-welcome.png --welcome
 python3 display/preview.py day /tmp/ex30-ready.png --ready
 python3 display/preview.py day /tmp/ex30-charging.png --charging
 python3 display/preview.py night /tmp/ex30-target.png --charging full
+python3 display/preview.py night /tmp/ex30-fault.png --charging fault
+python3 display/preview.py day /tmp/ex30-reverse.png --gear R
 PYTHONPATH=display python3 -m unittest discover -s display/tests -v
 ```
 
-The preview uses example readings. `--welcome` includes an example odometer. Add `--signals left`, `--signals right` or `--signals hazards` to see the lamps during a lit pulse on any face. The parked examples accept `--charging idle`, `--charging full`, or `--charging fault`. Supplying a saved lettering frame with `--lettering` uses the same Android-drawn glyphs as a live connection.
+The preview uses example readings. `--welcome` includes an example odometer. Add `--signals left`, `--signals right` or `--signals hazards` to see the lamps during a lit pulse on any face. Use `--gear` with P, R, N or D to preview the selected gear. Use `--charging plugged` for a connected cable with no state, `--charging idle` for Waiting, `--charging full` for Done or `--charging fault` for the interruption screen. Supplying a saved lettering frame with `--lettering` uses the same Android-drawn glyphs as a live connection.
