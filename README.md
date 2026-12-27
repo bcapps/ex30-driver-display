@@ -92,6 +92,6 @@ On Google’s API 35 Automotive emulator, the vehicle layer reported a zero odom
 
 ## Project
 
-The car app lives in `ex30-companion-aaos/`. The Pi kiosk, renderer and installer live in `display/`. The original `ex30-companion-runner/` remains in the shared history and source tree for upstream merges. This fork’s installer launches the Bluetooth kiosk. [Original project by ifmeidan](https://github.com/ifmeidan/ex-30-driver-display)
+The car app lives in [ex30-companion-aaos](ex30-companion-aaos/). The Pi kiosk, renderer and installer live in [display](display/). [Original project by ifmeidan](https://github.com/ifmeidan/ex-30-driver-display)
 
 The EX30 day and night images informed the palettes. The night background was darkened to approximate the EX90 photo. The colours on any individual panel depend on its calibration. [Volvo EX90 Calm manual](https://www.volvocars.com/static/support-content/pdfs/uk_en-GB_ex90_2025_UM_56de2ae2718076a243a7173854585416.pdf) · [EX30 day reference](https://www.volvocars.com/uk/cars/ex30-electric/features/) · [EX30 night reference](https://www.vosautobedrijven.nl/modellen/volvo-ex30/)
