@@ -2,14 +2,17 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/setup_surface"
+    android:fitsSystemWindows="true"
     android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center"
+        android:gravity="center_horizontal"
         android:orientation="vertical"
         android:padding="32dp">
+
+        <Space style="@style/SetupSpace" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -28,6 +31,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:accessibilityLiveRegion="polite"
+            android:drawablePadding="12dp"
             android:fontFamily="VolvoNovum-Regular"
             android:gravity="center"
             android:maxWidth="760dp"
@@ -62,5 +66,9 @@
             android:textColor="@color/setup_secondary"
             android:textSize="22sp"
             android:visibility="gone" />
+
+        <Space style="@style/SetupSpace" />
+
+        <include android:id="@+id/diagnostics" layout="@layout/diagnostics" />
     </LinearLayout>
 </ScrollView>

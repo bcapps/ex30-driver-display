@@ -17,7 +17,7 @@ The Pi app loads Volvo Novum Regular, SemiLight and Medium directly from [displa
 
 ## Connect
 
-**Upgrading to 0.1.3?** Update the car for the unplug delay and the Pi for display standby and the new charging and welcome screens. Keep the existing Bluetooth pairing.
+Install the car app and the Pi display from the same revision. Version 0.1.4 sends one flat snapshot per line. Both devices need the new format. Keep the existing Bluetooth pairing.
 
 1. Install the Pi display on a Raspberry Pi with Bluetooth Classic and an attached screen.
 2. Open **EX30 Driver Display** on the parked car and tap **Find display**. Grant the vehicle and Nearby devices permissions Android requests.
@@ -27,11 +27,13 @@ After the first pairing, **Re-pair display** lets you recover the connection wit
 
 No Wi-Fi password, camera, OBD adapter or internet connection is needed for the drive. This fork has its own Android application ID. See the installation and build steps, including retail installation availability. [Setup guide](SETUP.md)
 
+The parked setup screen shows the live connection above the controls. The footer shows connection times, app uptime and activity during the last pause. [Reading the diagnostics](SETUP.md#connection-and-uptime) · [Day](docs/setup-day.png) · [Night](docs/setup-night.png)
+
 ## What appears on screen
 
 | Instrument | Source and behavior |
 | --- | --- |
-| Speed | Calibrated display speed from the EX30. The unit follows the car’s exposed preference. |
+| Speed | Calibrated display speed in the car’s selected unit. A dash replaces a missing reading or one that is three seconds old, even if the other instruments are still updating. |
 | Range | The car’s remaining-range estimate in miles or kilometres. Distance and speed units are independent. |
 | Battery | Percentage calculated from remaining energy and usable capacity, with nominal capacity as a fallback. The battery icon and charging bolt change from neutral to amber at 15%, orange at 10%, and red at 5%. The car’s low-energy flag can also turn it amber. |
 | Cold battery | A snowflake appears beside the battery percentage when the car reports a pack temperature below 0°C (32°F). |
@@ -48,7 +50,7 @@ A missing speed displays a dash. Each snapshot replaces all the previous reading
 
 When the car first reports Park and zero speed after waking, the display fades in “Hello” and a short starting prompt. Range and battery appear on the right in the car’s units against a plain background. The 320 ms fade is this project’s timing. [EX90 dashboard walk-through](https://www.youtube.com/watch?v=7fxO3fzyoW0&t=892s) · [Volvo’s starting instructions](https://www.volvocars.com/uk/support/car/ex90/article/47d2c97fd33effd3c0a8cc3718c999b7-58bf8ef6ce7e618dc0a8b04a2f79ccf2-8664b2fa77a7e089c0a8296870d1a409/47d2c97fd33effd3c0a8cc3718c999b7-4e78107d596eb7b6c0a8b0970bdcd43f-8664b2fa77a7e089c0a8296870d1a409/) · [Welcome in daylight](docs/welcome-day.png) · [Animated transition](docs/welcome-to-drive.gif)
 
-Selecting D, R or N, or detecting motion, starts a 320 ms crossfade. The greeting, starting prompt and optional odometer fade down four pixels as the driving instruments appear. Range and battery crossfade from right to left while the gear and other indicators stay in place and update live. The car app remembers that driving has started across Bluetooth reconnects and later stops in Park. Its existing screen and ignition signals rearm the greeting for the next wake. A connected cable keeps the charging or parked plug view.
+Selecting D, R or N, or detecting motion, starts a 320 ms crossfade. The greeting, starting prompt and optional odometer fade down four pixels as the driving instruments appear. Range and battery crossfade from right to left while the gear and other indicators stay in place and update live. The car app remembers that driving has started across Bluetooth reconnects and later stops in Park. Screen and ignition changes rearm the greeting for the next wake. A connected cable keeps the charging or parked plug view while the head unit is awake.
 
 On the first shift from Park into Drive or Reverse, a small green **READY** in regular weight appears beneath the battery percentage, aligned with the left edge of the range. It clears above 5 km/h (about 3 mph) or when you select Park or Neutral and stays off at traffic lights. The app infers this cue from gear and speed. The 5 km/h cutoff is our interpretation of Volvo’s “walking pace.” [EX90 starting sequence](https://www.volvocars.com/us/support/car/ex90/article/47d2c97fd33effd3c0a8cc3718c999b7-4e78107d596eb7b6c0a8b0970bdcd43f-8664b2fa77a7e089c0a8296870d1a409/) · [Day preview](docs/ready-day.png) · [Night preview](docs/ready-night.png)
 
@@ -75,6 +77,8 @@ Day is on the left and night on the right. The examples show a warm battery at 1
 ![Plugged in, waiting, charging, done and charging fault in both themes](docs/parked-charge-states.png)
 
 ## Verification
+
+For 0.1.4, two Android Automotive emulators exchanged snapshots over paired Bluetooth radios. Pausing vehicle updates cleared speed after three seconds while other readings and the connection stayed live. Turning the screen off with a simulated charge cable attached closed the link and stopped speed and power subscriptions. They resumed on wake. The Pi parser also replayed snapshots captured from that link. Battery use and sleep behavior still need a check on the car.
 
 Tested with Google’s Android 15 Automotive emulator and a separate ARM64 Linux VM running BlueZ and the Pi receiver. The two systems paired over virtual Bluetooth radios with Wi-Fi disabled. The display followed active charging and day/night changes. It also recovered after an Android reboot and a receiver restart, and cleared a frozen speed reading in about three seconds before reconnecting. The renderer tests cover wide and 16:9 screens. The 0.1.2 renderer and snapshot receiver passed their tests on a physical Pi with simulated readings. Live readings from a retail EX30 still need verification with this release. [Preview with 60 mph, 100 mi of range and 90% charge](docs/live-mph.png)
 

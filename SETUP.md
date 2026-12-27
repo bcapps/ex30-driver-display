@@ -1,6 +1,6 @@
 # Setup
 
-Build the Android app and install the Pi kiosk from the same Git revision. You can update from 0.1.2 to 0.1.3 in either order. If you still use 0.1.1, update both ends together because the Bluetooth format changed in 0.1.2. Keep the existing pairing.
+Build the Android app and install the Pi kiosk from the same Git revision. Update both ends together for the current [snapshot format](ex30-companion-aaos/pi_bridge/protocol.md). Keep the existing Bluetooth pairing.
 
 ## Raspberry Pi
 
@@ -43,11 +43,25 @@ On a retail EX30, enrolled testers can install or update EX30 Driver Display thr
 
 On Raspberry Pi OS, the first connection also prepares the SD card for power loss. Once the car address and its Bluetooth Classic bond are on disk, the Pi automatically configures a read-only boot partition and a RAM overlay for the system. The display keeps running. Keep power connected while these settings are saved. The first session still uses writable storage. Protection takes effect at the next normal boot with the pairing already saved.
 
-On later trips, the app connects in the background. It closes the connection when the EX30 indicates the driver has left or its screen turns off. A connected charge port keeps the link active. If port status is unavailable, an explicit charging, target-reached or charging-fault state also keeps the link active.
+On later trips, the app connects in the background. When Android turns the screen off, the app closes the Bluetooth link, cancels retries and stops continuous vehicle readings, even with a cable connected. The service remains available for screen, ignition and charging changes. It requests no wake lock and schedules no wake-up alarms.
 
-Unplugging immediately clears the charging view. If the car still reports that it’s asleep, the app gives it 10 seconds to wake before closing the link. Waking the car or plugging back in cancels that timeout.
+With the screen on, the EX30’s ignition signal can also pause the link. A connected cable keeps the charging display available in that case. If port status is unavailable, an explicit charging, target-reached or charging-fault state serves the same purpose. Unplugging immediately clears the charging view and gives the ignition 10 seconds to wake. Plugging back in cancels the timeout.
 
 After a head-unit reboot the service starts on the normal Android boot broadcast for the user. Force-stopping the Android app requires opening it again.
+
+## Connection and uptime
+
+In parked setup, the green dot appears when Android has written a snapshot to the paired display. The footer keeps three groups of local diagnostics.
+
+| Group | How to read it |
+| --- | --- |
+| Time to connect | Both times start when the app starts looking for the Pi and include retries. **Bluetooth** ends when the socket connects. **Speed data** ends when Android sends the first fresh speed, including zero. **Waiting** means none has arrived yet. **Unavailable** means the speed feed stopped. |
+| App uptime | **Total** is the age of this app process, including deep sleep. **Active** counts time the bridge is enabled, including connection attempts, and excludes deep sleep. **CPU time** is the processor time used by the whole app. |
+| Last pause | Appears after the bridge resumes. **Duration** counts the full pause. **Android awake** counts time the head unit spent outside deep sleep. **CPU time** measures just this app’s work during the pause, including the transitions. |
+
+To check an overnight stop, lock the car and compare **Last pause** with the time away when you return. A long pause with very little app CPU time indicates little app work. Android can stay awake for other reasons. A process restart clears the counters and the last pause. These measurements cannot establish battery draw. [Android clocks](https://developer.android.com/reference/android/os/SystemClock) · [Process counters](https://developer.android.com/reference/android/os/Process) · [Automotive power management](https://source.android.com/docs/automotive/power/power)
+
+The Pi and panel draw power independently while the USB port is live. Volvo says the EX30 normally cuts USB power after you leave. An unlocked car can delay cutoff, and parking comfort can keep the port powered while locked. Check the actual supply when assessing drain. [EX30 USB ports](https://www.volvocars.com/us/support/car/ex30/25w17/article/47d2c97fd33effd3c0a8cc3718c999b7-6888f498d47e491bc0a8cc375c44aa9f-8664b2fa77a7e089c0a8296870d1a409/)
 
 ## Re-pair from the car
 
@@ -85,7 +99,7 @@ systemd-analyze critical-chain ex30-display.service
 sudo journalctl -b -u ex30-display.service -o short-monotonic --no-pager
 ```
 
-The journal timestamps start on the Pi's boot clock. They don't capture how long the USB port took to supply power or when the monitor first showed pixels. With the RAM overlay, a later boot at home has its own log.
+The journal timestamps start on the Pi's boot clock. Each connection logs the first snapshot and first speed relative to Bluetooth acceptance. Android logs its own connection and send times under `CalmDisplay`. Neither clock captures how long the USB port took to supply power or when the monitor first showed pixels. With the RAM overlay, a later boot at home has its own log.
 
 ### Early HDMI on a Pi 4 with packed startup
 

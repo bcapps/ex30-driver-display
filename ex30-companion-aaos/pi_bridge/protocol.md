@@ -2,10 +2,10 @@
 
 The Pi advertises a bonded RFCOMM service with UUID `9e457bc1-0291-4dcb-8427-919da22db81f`. Android discovers the RFCOMM channel via SDP. There is one car-to-Pi stream, UTF-8 JSON with one object per newline. [Android RFCOMM sockets](https://developer.android.com/reference/android/bluetooth/BluetoothDevice#createRfcommSocketToServiceRecord(java.util.UUID)) · [BlueZ profile API](https://bluez.readthedocs.io/en/latest/profile-api/)
 
-Every frame, including the first one after connecting or reconnecting, has type `state` and a complete `fields` object. Each line can be up to 4096 bytes before the newline. This sample describes 60 mph and 100 miles of range.
+Every line is one complete, flat snapshot, limited to 4096 bytes before the newline. All values are scalars. The required fields are `speed_unit` (`mph`, `km/h`, `m/s`) and `distance_unit` (`mi`, `km`, `m`). This sample describes 60 mph and 100 miles of range.
 
 ```json
-{"type":"state","fields":{"speed_display_aaos":26.8224,"speed_unit":"mph","range_m_aaos":160934.4,"distance_unit":"mi","night_mode":false}}
+{"speed_display_aaos":26.8224,"speed_unit":"mph","range_m_aaos":160934.4,"distance_unit":"mi","night_mode":false}
 ```
 
 Missing fields clear the previous value. Numeric fields carry m/s, metres, Wh or mW as described in the property table. The selected gear is a letter. Switches are booleans. A positive normalized power value means charging or regeneration. [Field sources](../docs/properties.md) · [Android wire mapping](../app/src/main/java/com/ex30companion/WireFieldMapper.kt)
@@ -19,3 +19,5 @@ Missing fields clear the previous value. Numeric fields carry m/s, metres, Wh or
 Android sends `start_cue: "welcome"` for the initial stationary Park reading and `start_cue: "ready"` during the following shift into D or R at up to 5 km/h in either direction. Once that departure ends the field is omitted, including at later stops and on Bluetooth reconnects. The car app tracks the cue even while the Pi is disconnected.
 
 Android sends changed readings up to 20 times a second and a current snapshot at least once per second while connected. The Pi closes the connection and clears the instruments after three seconds without a valid snapshot. The same timeout applies while waiting for the first snapshot.
+
+Speed expires independently. At three seconds from the last valid vehicle timestamp, Android omits `speed_display_aaos` and `start_cue`, including on reconnect. Other readings continue. A newer speed timestamp refreshes the reading even if the speed stays constant. Replayed timestamps and Bluetooth heartbeats cannot extend its lifetime.

@@ -4,6 +4,7 @@ import android.car.VehiclePropertyIds.EV_CHARGE_PERCENT_LIMIT
 import android.car.VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED
 import android.car.VehiclePropertyIds.EV_CHARGE_STATE
 import android.car.VehiclePropertyIds.EV_CHARGE_TIME_REMAINING
+import android.car.VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY
 import android.car.hardware.property.EvChargeState.STATE_CHARGING
 import android.car.hardware.property.EvChargeState.STATE_NOT_CHARGING
 import org.junit.After
@@ -16,6 +17,37 @@ class VehicleStateRepositoryTest {
     private val remaining get() = repository.state.value[EV_CHARGE_TIME_REMAINING]
 
     @After fun clear() = repository.clear()
+
+    @Test fun onlyNewSpeedSamplesExtendFreshnessEvenWhenCruising() {
+        fun frameAt(now: Long) = DisplaySample(repository.state.value).at(now)
+        val second = 1_000_000_000L
+        repository.updateSpeed(26f, second, second)
+        val original = frameAt(second)
+        repository.updateSpeed(26f, 3 * second, 3 * second)
+        repository.updateSpeed(5f, 2 * second, 4 * second)
+        assertEquals(original, frameAt(5 * second))
+        assertEquals(26f, frameAt(5 * second).values[PERF_VEHICLE_SPEED_DISPLAY])
+        repository.updateSpeed(26f, 3 * second, 5 * second)
+        repository.update(EV_CHARGE_PERCENT_LIMIT, 80f)
+        assertNull(frameAt(6 * second).values[PERF_VEHICLE_SPEED_DISPLAY])
+        repository.updateSpeed(-2f, 6 * second, 6 * second)
+        assertEquals(WireFieldMapper.Wire("speed_display_aaos", -2f),
+            WireFieldMapper.map(PERF_VEHICLE_SPEED_DISPLAY, frameAt(6 * second).values[PERF_VEHICLE_SPEED_DISPLAY]))
+        repository.update(PERF_VEHICLE_SPEED_DISPLAY, null)
+        assertNull(frameAt(6 * second).values[PERF_VEHICLE_SPEED_DISPLAY])
+    }
+
+    @Test fun invalidOrAlreadyExpiredSpeedIsUnavailable() {
+        for (invalid in listOf(Float.NaN, Float.POSITIVE_INFINITY, 101f, -101f, null)) {
+            repository.updateSpeed(0f, 1, 1)
+            repository.updateSpeed(invalid, 2, 2)
+            assertNull(repository.state.value[PERF_VEHICLE_SPEED_DISPLAY])
+        }
+        for (timestamp in listOf(0L, -1L, 1L, 5_000_000_000L)) {
+            repository.updateSpeed(10f, timestamp, 4_000_000_000L)
+            assertNull(repository.state.value[PERF_VEHICLE_SPEED_DISPLAY])
+        }
+    }
 
     @Test fun unplugClearsTheEstimateAndIgnoresLateUpdates() {
         repository.update(EV_CHARGE_PORT_CONNECTED, true)

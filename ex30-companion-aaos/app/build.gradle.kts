@@ -22,8 +22,8 @@ android {
         applicationId = "com.bcapps.ex30display"
         minSdk = 32
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.1.3"
+        versionCode = 5
+        versionName = "0.1.4"
     }
 
     signingConfigs {
@@ -81,10 +81,7 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
-    // Car App Library — used only to declare the androidx.car.app.category.IOT
-    // car-app category required by Play for the Automotive OS listing
-    // (Ex30CarAppService). 1.7.0 is the current stable and includes the
-    // CVE-2024-10382 fix so Play's SDK scanner stays quiet.
+    // Car App Library for the Automotive host's display status screen.
     implementation("androidx.car.app:app:1.7.0")
     implementation("androidx.car.app:app-automotive:1.7.0")
 }

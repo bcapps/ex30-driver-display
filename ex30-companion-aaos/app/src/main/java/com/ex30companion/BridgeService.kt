@@ -40,6 +40,7 @@ class BridgeService : Service() {
         link = getSystemService(BluetoothManager::class.java).adapter?.let { BridgeClient(this, it, monitor) }
         scope.launch {
             monitor.state.collect {
+                runtime.setParked(it, AppTime.now())
                 car.setParked(it)
                 updateLink()
             }
@@ -70,6 +71,7 @@ class BridgeService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        runtime.setParked(true, AppTime.now())
         link?.setTarget(null)
         scope.cancel()
         car.stop()
@@ -77,6 +79,8 @@ class BridgeService : Service() {
     }
 
     companion object {
+        internal val runtime = BridgeRuntime()
+
         private fun canStart(context: Context) = BridgeSettings.address(context) != null &&
             context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 

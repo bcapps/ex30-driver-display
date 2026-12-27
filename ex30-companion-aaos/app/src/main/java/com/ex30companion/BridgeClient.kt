@@ -11,7 +11,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.IOException
@@ -28,59 +31,94 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
 
     @Synchronized
     fun setTarget(address: String?) {
-        if (address == target) return
+        if (address == target && address != null) return
         target = address
         job?.cancel()
         // close() also interrupts a blocking connect or write on the IO thread.
         runCatching { socket?.close() }
         socket = null
+        linkState.value = if (address == null) DisplayLink.Paused else DisplayLink.Connecting
         job = address?.let { scope.launch { reconnect(it) } }
     }
 
     @Synchronized
     private fun open(address: String, worker: Job): BluetoothSocket? {
-        if (!worker.isActive || target != address || !adapter.isEnabled) return null
-        val device = adapter.bondedDevices.firstOrNull { it.address == address } ?: return null
+        if (!worker.isActive) return null
+        if (!adapter.isEnabled) {
+            linkState.value = DisplayLink.RadioOff
+            return null
+        }
+        val device = adapter.bondedDevices.firstOrNull { it.address == address }
+        if (device == null) {
+            linkState.value = DisplayLink.Unpaired
+            return null
+        }
+        if (linkState.value != DisplayLink.Waiting) linkState.value = DisplayLink.Connecting
         return device.createRfcommSocketToServiceRecord(SERVICE_UUID).also { socket = it }
     }
 
+    @Synchronized
+    private fun report(worker: Job, state: DisplayLink) {
+        // setTarget cancels the old writer before closing its socket.
+        if (worker.isActive) linkState.value = state
+    }
+
     private suspend fun CoroutineScope.reconnect(address: String) {
-        var lastActiveAt = SystemClock.elapsedRealtime()
-        val worker = coroutineContext[Job]!!
+        var started = SystemClock.elapsedRealtime()
+        val worker = coroutineContext.job
+        Log.i(TAG, "Looking for display")
         while (isActive) {
             try {
                 open(address, worker)?.use { link ->
                     link.connect()
-                    val writer = link.outputStream.bufferedWriter(Charsets.UTF_8)
-                    var previous: DisplaySample? = null
-                    var previousMode = -1
-                    while (isActive) {
-                        val sample = monitor.sample
-                        val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-                        val now = SystemClock.elapsedRealtime()
-                        if (sample !== previous || mode != previousMode || now - lastActiveAt >= 1000L) {
-                            writer.write(snapshot(sample, mode).toString())
-                            writer.newLine()
-                            writer.flush()
-                            previous = sample
-                            previousMode = mode
-                            lastActiveAt = now
-                        }
-                        delay(50)
+                    try {
+                        sendSnapshots(link, started)
+                    } finally {
+                        started = SystemClock.elapsedRealtime()
                     }
                 }
-            } catch (failure: IOException) {
-                if (isActive) Log.d("CalmDisplay", "Display disconnected", failure)
-            } catch (failure: SecurityException) {
-                Log.i("CalmDisplay", "Bluetooth permission unavailable", failure)
+            } catch (_: IOException) {
+                report(worker, DisplayLink.Waiting)
+            } catch (_: SecurityException) {
+                report(worker, DisplayLink.Waiting)
+                Log.i(TAG, "Bluetooth permission unavailable")
             }
             // Retry promptly while the Pi boots or a recent live connection recovers.
-            val idleMs = SystemClock.elapsedRealtime() - lastActiveAt
+            val idleMs = SystemClock.elapsedRealtime() - started
             delay(if (idleMs < 30_000L) 1_000L else 8_000L)
         }
     }
 
-    private fun snapshot(sample: DisplaySample, mode: Int): JSONObject {
+    private suspend fun CoroutineScope.sendSnapshots(link: BluetoothSocket, started: Long) {
+        val worker = coroutineContext.job
+        var status = DisplayLink.Connected(SystemClock.elapsedRealtime() - started)
+        Log.i(TAG, "Bluetooth connected after ${status.bluetoothMs} ms")
+        val writer = link.outputStream.bufferedWriter()
+        var previous: DisplayFrame? = null
+        var previousMode = -1
+        var lastSent = 0L
+        while (isActive) {
+            val sample = monitor.sample.at(SystemClock.elapsedRealtimeNanos())
+            val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            if (sample != previous || mode != previousMode || SystemClock.elapsedRealtime() - lastSent >= 1000L) {
+                writer.write(snapshot(sample, mode).toString())
+                writer.newLine()
+                writer.flush()
+                lastSent = SystemClock.elapsedRealtime()
+                val elapsed = lastSent - started
+                val sent = status.sent(sample.hasSpeed, elapsed)
+                if (previous == null) Log.i(TAG, "First snapshot sent after $elapsed ms")
+                if (status.firstSpeedMs != sent.firstSpeedMs) Log.i(TAG, "First speed sent after $elapsed ms")
+                if (previous == null || sent != status) report(worker, sent)
+                status = sent
+                previous = sample
+                previousMode = mode
+            }
+            delay(50)
+        }
+    }
+
+    private fun snapshot(sample: DisplayFrame, mode: Int): JSONObject {
         val fields = JSONObject()
         sample.startCue?.let { fields.put("start_cue", it) }
         for ((id, value) in sample.values) {
@@ -96,10 +134,14 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
         val miles = context.resources.configuration.locales[0].country in setOf("US", "GB")
         if (!fields.has("distance_unit")) fields.put("distance_unit", if (miles) "mi" else "km")
         if (!fields.has("speed_unit")) fields.put("speed_unit", if (miles) "mph" else "km/h")
-        return JSONObject().put("type", "state").put("fields", fields)
+        return fields
     }
 
     companion object {
+        private const val TAG = "CalmDisplay"
+        private val linkState = MutableStateFlow<DisplayLink>(DisplayLink.Waiting)
+        internal val connection = linkState.asStateFlow()
+
         val SERVICE_UUID: UUID = UUID.fromString("9e457bc1-0291-4dcb-8427-919da22db81f")
     }
 }

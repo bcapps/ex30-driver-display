@@ -56,8 +56,8 @@ class FrameTests(unittest.TestCase):
             paint(ctx, 96, 24, present)
             glib.idle_add.call_args.args[0]()
             receiver.return_value.waiting = dashboard.WAITING_FOR_CAR
-            for fields in (b'{"gear_selected":"P"}', b'{"charge_state":"charging"}'):
-                stream.feed(b'{"type":"state","fields":' + fields + b'}\n')
+            for field in (b'"gear_selected":"P"', b'"charge_state":"charging"'):
+                stream.feed(b'{"speed_unit":"mph","distance_unit":"mi",' + field + b'}\n')
                 paint(ctx, 96, 24, present)
                 present.assert_called_with(True)
                 stream.reset()
@@ -83,7 +83,7 @@ class FrameTests(unittest.TestCase):
         for start in (0, 100):
             clock.return_value = start
             if start:
-                stream.feed(b'{"type":"state","fields":{"gear_selected":"D","speed_display_aaos":12}}\n')
+                stream.feed(b'{"speed_unit":"mph","distance_unit":"mi","gear_selected":"D","speed_display_aaos":12}\n')
                 paint(ctx, 96, 24, present)
                 stream.reset()
             glib.timeout_add.reset_mock()

@@ -3,6 +3,7 @@ package com.ex30companion
 import android.car.VehicleGear
 import android.car.VehicleIgnitionState
 import android.car.VehiclePropertyIds
+import android.car.VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY
 import android.car.hardware.property.EvChargeState
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -21,11 +22,25 @@ import kotlin.math.abs
 private const val WALKING_PACE_MPS = 5f / 3.6f
 private const val UNPLUG_GRACE_MS = 10_000L
 
+/** Equality describes what the Pi will show, independent of the latest sample time. */
+data class DisplayFrame(val values: Map<Int, Any>, val startCue: String?) {
+    val hasSpeed get() = PERF_VEHICLE_SPEED_DISPLAY in values
+}
+
 class DisplaySample(
-    val values: Map<Int, Any> = emptyMap(),
+    values: Map<Int, Any> = emptyMap(),
     val startCue: String? = null,
     private val beforeDrive: Boolean = true
 ) {
+    private val speed = values[PERF_VEHICLE_SPEED_DISPLAY] as? DisplaySpeed
+    private val frame = DisplayFrame(
+        if (speed == null) values else values + (PERF_VEHICLE_SPEED_DISPLAY to speed.mps), startCue
+    )
+
+    // Check at send time, even if callbacks have stopped or Bluetooth just reconnected.
+    fun at(nowNs: Long): DisplayFrame = if (speed == null || speed.freshAt(nowNs)) frame
+        else DisplayFrame(frame.values - PERF_VEHICLE_SPEED_DISPLAY, startCue = null)
+
     val pluggedIn = values[VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED] as? Boolean
         ?: when (values[VehiclePropertyIds.EV_CHARGE_STATE]) {
             EvChargeState.STATE_CHARGING, EvChargeState.STATE_FULLY_CHARGED, EvChargeState.STATE_ERROR -> true
@@ -34,22 +49,23 @@ class DisplaySample(
 
     fun next(values: Map<Int, Any>, resting: Boolean): DisplaySample {
         val gear = values[VehiclePropertyIds.GEAR_SELECTION] as? Int
-        val speed = (values[VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY] as? Number)?.toFloat()
-        val moving = speed != null && speed.isFinite() && speed != 0f
+        val reading = values[PERF_VEHICLE_SPEED_DISPLAY] as? DisplaySpeed
+        val moving = reading != null && reading.mps != 0f
         val outOfPark = gear != null && gear != VehicleGear.GEAR_UNKNOWN && gear != VehicleGear.GEAR_PARK
         val before = !outOfPark && !moving && (resting || beforeDrive)
         val drivingGear = gear == VehicleGear.GEAR_DRIVE || gear == VehicleGear.GEAR_REVERSE
         val cue = when {
-            before && gear == VehicleGear.GEAR_PARK && speed == 0f -> "welcome"
+            before && gear == VehicleGear.GEAR_PARK && reading?.mps == 0f -> "welcome"
             // An unbroken sequence from welcome through the first low-speed departure.
-            startCue != null && drivingGear && speed != null && abs(speed) <= WALKING_PACE_MPS -> "ready"
+            startCue != null && drivingGear && reading != null && abs(reading.mps) <= WALKING_PACE_MPS &&
+                speed?.freshAt(reading.measuredAtNs) == true -> "ready"
             else -> null
         }
         return DisplaySample(values, cue, before)
     }
 }
 
-/** Retail EX30 changes to ACC after locking. Plugged-in cars can keep showing charge. */
+/** Retail EX30 changes to ACC after locking. Charging can override ACC only while awake. */
 class ParkedModeMonitor(private val scope: CoroutineScope) {
     private val parked = MutableStateFlow(false)
     private var pendingPark: Job? = null
@@ -81,17 +97,16 @@ class ParkedModeMonitor(private val scope: CoroutineScope) {
         val resting = !screenOn || ignition in VehicleIgnitionState.LOCK..VehicleIgnitionState.ACC
         val wasPluggedIn = sample.pluggedIn
         sample = sample.next(values, resting)
-        when {
-            !resting || sample.pluggedIn -> {
-                pendingPark?.cancel()
-                parked.value = false
-            }
-            // Unplug can arrive before the ignition and screen wake events.
-            wasPluggedIn -> pendingPark = scope.launch {
+        val shouldPark = !screenOn || (resting && !sample.pluggedIn)
+        if (!screenOn || !shouldPark) {
+            pendingPark?.cancel()
+        } else if (wasPluggedIn && !parked.value) {
+            // While the screen is on, unplug can arrive just before ignition wakes.
+            pendingPark = scope.launch {
                 delay(UNPLUG_GRACE_MS)
                 parked.value = true
             }
-            pendingPark?.isActive != true -> parked.value = true
         }
+        if (pendingPark?.isActive != true) parked.value = shouldPark
     }
 }

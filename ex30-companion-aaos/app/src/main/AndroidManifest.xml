@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- AAOS gating: app only installs on Automotive head units. -->
     <uses-feature
@@ -34,15 +33,14 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.car.permission.CAR_INFO" />
-    <!-- Auto-start BridgeService on head unit wake so the Pi pipeline runs
-         without requiring the driver to open MainActivity each trip. -->
+    <!-- Resume the saved display after a head unit reboot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="false"
         android:label="@string/app_name"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:icon="@mipmap/ic_driver_display"
+        android:roundIcon="@mipmap/ic_driver_display"
         android:theme="@style/Theme.AppCompat.DayNight">
 
         <!-- Required by the Car App Library host for the templated
@@ -54,15 +52,12 @@
         <!-- android.car is on the system framework path but not a public shared
              library, so required="false" is mandatory or install fails on every
              AAOS build. -->
-        <uses-library
-            android:name="android.car"
-            android:required="false"
-            tools:replace="android:required" />
+        <uses-library android:name="android.car" android:required="false" />
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@style/Theme.Ex30Companion.Main">
+            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -73,7 +68,6 @@
         <activity
             android:name="androidx.car.app.activity.CarAppActivity"
             android:exported="true"
-            android:label="@string/app_name"
             android:launchMode="singleTask"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
             <meta-data
@@ -86,9 +80,7 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
-        <!-- Templated Car App Library service whose sole purpose is to declare
-             the IOT car-app category Play requires for the Automotive listing.
-             The real UI is MainActivity (the LAUNCHER activity above). -->
+        <!-- Connection status for the Automotive template host. -->
         <service
             android:name=".Ex30CarAppService"
             android:exported="true">

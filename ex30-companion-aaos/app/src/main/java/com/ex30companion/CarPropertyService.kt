@@ -7,6 +7,7 @@ import android.car.hardware.CarPropertyValue
 import android.car.hardware.property.CarPropertyManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.util.Log
 
 /** Subscriptions and lifecycle callbacks run on the main looper. */
@@ -88,8 +89,12 @@ class CarPropertyService(private val context: Context) {
     }
 
     private fun publish(value: CarPropertyValue<*>) {
-        VehicleStateRepository.update(value.propertyId,
-            if (value.status == CarPropertyValue.STATUS_AVAILABLE) value.value else null)
+        val reading = if (value.status == CarPropertyValue.STATUS_AVAILABLE) value.value else null
+        if (value.propertyId == VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY && reading != null) {
+            VehicleStateRepository.updateSpeed(reading as? Float, value.timestamp, SystemClock.elapsedRealtimeNanos())
+        } else {
+            VehicleStateRepository.update(value.propertyId, reading)
+        }
     }
 
     private val wakeProperties = setOf(VehiclePropertyIds.IGNITION_STATE, VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED,

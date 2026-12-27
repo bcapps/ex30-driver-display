@@ -4,7 +4,7 @@ Only supported, permitted, available values enter a snapshot. The app uses the p
 
 | Android property | How the display uses it |
 | --- | --- |
-| `PERF_VEHICLE_SPEED_DISPLAY` | Calibrated displayed speed in metres per second. The Pi converts to the selected unit, uses the magnitude in reverse and rounds to a whole number. |
+| `PERF_VEHICLE_SPEED_DISPLAY` | Calibrated display speed in metres per second. Android accepts finite values from −100 to 100 m/s with a vehicle timestamp less than three seconds old. The Pi rounds the magnitude in the selected unit and shows a dash when speed is unavailable. |
 | `VEHICLE_SPEED_DISPLAY_UNITS`, `DISTANCE_DISPLAY_UNITS` | Independent speed and distance preferences. If absent, US and GB Android locales default to mph and miles, other locales to km/h and kilometres. |
 | `RANGE_REMAINING` | Car-estimated remaining distance in metres. A mile is 1,609.344 m. |
 | `PERF_ODOMETER` | Total vehicle distance in kilometres, converted to metres for Bluetooth. The welcome face shows completed whole units in the selected distance unit. Requires the optional third-party mileage permission. |

@@ -18,13 +18,24 @@ import android.text.InputFilter
 import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.ex30companion.databinding.ActivityMainBinding
 import com.ex30companion.databinding.DisplayChoiceBinding
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 /** A parked setup screen. Only an explicit selection can create a new bond. */
 @SuppressLint("MissingPermission")
@@ -32,6 +43,7 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
     private lateinit var ui: ActivityMainBinding
     private val adapter get() = getSystemService(BluetoothManager::class.java).adapter
     private val listed = mutableMapOf<String, Button>()
+    private var statusJob: Job? = null
     private var pending: String? = null
     private var searching = false
     private var repairing = false
@@ -57,8 +69,7 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
     private val events = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (!hasBluetoothAccess()) return
-            @Suppress("DEPRECATION")
-            val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+            val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
             when (intent.action) {
                 BluetoothDevice.ACTION_FOUND -> if (searching && device != null) {
                     if (!pairAfterRestart) listDevice(device)
@@ -114,6 +125,9 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
     }
 
     private fun begin(recover: Boolean) {
+        statusJob?.cancel()
+        ui.diagnostics.root.isVisible = false
+        ui.status.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
         repair?.close()
         repairing = recover
         pairAfterRestart = false
@@ -138,12 +152,12 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         if (!pairAfterRestart) BridgeService.start(this)
     }
 
-    override fun onSaveInstanceState(state: Bundle) {
-        state.putString("pairing", pending)
-        state.putBoolean("repairing", repairing)
-        state.putString("repairTarget", repairTarget)
-        state.putBoolean("pairAfterRestart", pairAfterRestart)
-        super.onSaveInstanceState(state)
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("pairing", pending)
+        outState.putBoolean("repairing", repairing)
+        outState.putString("repairTarget", repairTarget)
+        outState.putBoolean("pairAfterRestart", pairAfterRestart)
+        super.onSaveInstanceState(outState)
     }
 
     private fun hasBluetoothAccess() = permissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
@@ -208,8 +222,7 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         choice(device, name) { pair(device) }
     }
 
-    private fun isDisplay(name: String?) = name == BridgeSettings.DISPLAY_NAME ||
-        name?.startsWith(BridgeSettings.DISPLAY_NAME + " ") == true
+    private fun isDisplay(name: String?) = name?.startsWith(BridgeSettings.DISPLAY_NAME + " ") == true
 
     private fun choice(device: BluetoothDevice, name: String, action: () -> Unit) {
         val existing = listed[device.address]
@@ -353,12 +366,62 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         ui.find.isEnabled = true
         val address = BridgeSettings.address(this)
         ui.repair.isVisible = address != null
-        if (address == null || !hasBluetoothAccess()) return ui.status.setText(R.string.setup_hint)
-        val radio = adapter
-        if (radio?.isEnabled != true) return ui.status.setText(R.string.bluetooth_off)
-        val device = radio.bondedDevices.firstOrNull { it.address == address }
-        ui.status.text = if (device == null) getString(R.string.repair_saved_display)
-            else getString(R.string.saved_display, device.name ?: BridgeSettings.DISPLAY_NAME)
+        if (address == null || !hasBluetoothAccess() || repairing || pending != null) {
+            ui.status.setText(R.string.setup_hint)
+            return
+        }
+        val name = adapter?.bondedDevices?.firstOrNull { it.address == address }?.name ?: BridgeSettings.DISPLAY_NAME
+        ui.diagnostics.root.isVisible = true
+        if (resources.configuration.screenWidthDp < 760) ui.diagnostics.root.orientation = LinearLayout.VERTICAL
+        statusJob?.cancel()
+        statusJob = lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                BridgeClient.connection.collectLatest { link ->
+                    showLink(name, link)
+                    while (isActive) {
+                        showUptime()
+                        if (link == DisplayLink.Paused) break
+                        delay(1000)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showLink(name: String, link: DisplayLink) = with(ui.diagnostics) {
+        val connected = link as? DisplayLink.Connected
+        val dot = if (connected == null) 0 else R.drawable.connected_dot
+        ui.status.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, 0, 0, 0)
+        ui.status.text = if (connected == null) getString(link.label) else getString(R.string.connected_display, name)
+        bluetooth.text = connected?.let { connectionTime(it.bluetoothMs) } ?: "–"
+        speed.text = when {
+            connected == null -> "–"
+            connected.firstSpeedMs == null -> getString(R.string.waiting_for_speed)
+            !connected.hasSpeed -> getString(R.string.speed_unavailable)
+            else -> connectionTime(connected.firstSpeedMs)
+        }
+        val lastPause = BridgeService.runtime.lastPause
+        pause.isVisible = lastPause != null
+        if (lastPause != null) {
+            pauseDuration.text = duration(lastPause.elapsedMs)
+            awake.text = duration(lastPause.awakeMs)
+            pauseCpu.text = seconds(lastPause.cpuMs)
+        }
+    }
+
+    private fun showUptime() = with(ui.diagnostics) {
+        val now = AppTime.now()
+        total.text = duration(now.elapsedMs)
+        active.text = duration(BridgeService.runtime.activeMs(now))
+        cpu.text = seconds(now.cpuMs)
+    }
+
+    private fun connectionTime(ms: Long) = if (ms < 1000) getString(R.string.milliseconds, ms) else seconds(ms)
+
+    private fun seconds(ms: Long) = getString(R.string.seconds, ms / 1000.0)
+
+    private fun duration(ms: Long) = ms.milliseconds.toComponents { hours, minutes, seconds, _ ->
+        "%d:%02d:%02d".format(hours, minutes, seconds)
     }
 
     override fun onDestroy() {

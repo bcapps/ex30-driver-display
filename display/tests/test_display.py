@@ -483,37 +483,57 @@ class InstrumentTests(unittest.TestCase):
 
 
 class StreamTests(unittest.TestCase):
+    units = {"speed_unit": "mph", "distance_unit": "mi"}
+
+    def test_startup_logs_once_per_connection_even_if_speed_stalls(self):
+        waiting = json.dumps(self.units).encode() + b"\n"
+        stopped = json.dumps(dict(self.units, speed_display_aaos=0)).encode() + b"\n"
+        with patch("stream.time.monotonic", side_effect=[10, 10.25, 11, 14, 15, 20, 20.5]), patch("builtins.print") as log:
+            stream = Stream()
+            stream.feed(waiting + stopped + waiting)
+            self.assertTrue(stream.live)
+            self.assertNotIn("speed_display_aaos", stream.fields)
+            stream.feed(stopped)
+            stream.reset()
+            stream.feed(stopped)
+        self.assertEqual([call.args[0] for call in log.call_args_list], [
+            "First snapshot received after 250 ms", "First speed received after 1000 ms",
+            "First snapshot received after 500 ms", "First speed received after 500 ms",
+        ])
+
     def test_partial_line_full_replacement_and_stale_reset(self):
-        stream = Stream()
-        self.assertFalse(stream.dark)
-        frames = [{"type": "state", "fields": {"night_mode": False, "speed_display_aaos": 20,
-                                               "turn_signal_lights": 3, "odometer_m": 1_897_750}},
-                  {"type": "state", "fields": {"night_mode": True}}]
+        frames = [dict(self.units, night_mode=False, speed_display_aaos=20, turn_signal_lights=3, odometer_m=1_897_750),
+                  dict(self.units, night_mode=True)]
         data = b"".join(json.dumps(f).encode() + b"\n" for f in frames)
         with patch("stream.time.monotonic", return_value=100):
+            stream = Stream()
+            self.assertFalse(stream.dark)
             for i in range(0, len(data), 7):
                 stream.feed(data[i:i + 7])
         self.assertTrue(stream.live)
-        self.assertEqual(stream.fields, {"night_mode": True})
+        self.assertEqual(stream.fields, frames[-1])
         self.assertEqual(stream.deadline, 103)
         stream.reset()
         self.assertFalse(stream.live)
         self.assertTrue(stream.dark)
         self.assertEqual(stream.fields, {})
-        stream.feed(b'{"type":"state","fields":{"speed_display_aaos":13}}\n')
+        stream.feed(b'{"speed_unit":"mph","distance_unit":"mi","speed_display_aaos":13}\n')
         self.assertTrue(stream.live)
-        self.assertEqual(stream.fields, {"speed_display_aaos": 13})
+        self.assertEqual(stream.fields, dict(self.units, speed_display_aaos=13))
 
     def test_reject_invalid_frames(self):
-        for wire in (b'{"type":"other"}\n', b'{"type":"state"}\n', b'{"type":"state","fields":[]}\n',
-                     b'{"type":"state","fields":{"gear_selected":{}}}\n', b"[]\n", b"invalid\n",
+        for speed in (True, "0", -101, float("nan")):
+            with self.subTest(speed=speed), self.assertRaises(ValueError):
+                Stream().feed(json.dumps(dict(self.units, speed_display_aaos=speed)).encode() + b"\n")
+        for wire in (b'{}\n', b'{"speed_unit":"mph"}\n', b'{"speed_unit":"mi","distance_unit":"km"}\n',
+                     b'{"speed_unit":"mph","distance_unit":"mi","gear_selected":{}}\n', b"[]\n", b"invalid\n",
                      b"X" * (MAX_LINE + 1), b"X" * (MAX_LINE + 1) + b"\n"):
             with self.subTest(wire=wire[:20]), self.assertRaises(ValueError):
                 Stream().feed(wire)
 
     def test_first_snapshot_is_live_as_soon_as_the_line_ends(self):
         stream = Stream()
-        stream.feed(b'{"type":"state","fields":{"speed_display_aaos":0,"gear_selected":"P"}}')
+        stream.feed(b'{"speed_unit":"mph","distance_unit":"mi","speed_display_aaos":0,"gear_selected":"P"}')
         self.assertFalse(stream.live)
         stream.feed(b"\n")
         self.assertTrue(stream.live)

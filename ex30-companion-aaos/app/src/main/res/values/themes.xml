@@ -1,7 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Preserve the existing MainActivity theme on API 32-34. -->
-    <style name="Theme.Ex30Companion.Main" parent="Theme.AppCompat.DayNight.NoActionBar" />
+    <style name="SetupSpace">
+        <item name="android:layout_width">1dp</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+    </style>
+
+    <style name="DiagnosticGroup">
+        <item name="android:layout_width">276dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:columnCount">2</item>
+        <item name="android:paddingHorizontal">26dp</item>
+        <item name="android:paddingTop">12dp</item>
+    </style>
+
+    <style name="Metric">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:fontFamily">VolvoNovum-Regular</item>
+        <item name="android:textColor">@color/setup_secondary</item>
+        <item name="android:textSize">17sp</item>
+    </style>
+
+    <style name="Metric.Heading">
+        <item name="android:layout_columnSpan">2</item>
+        <item name="android:layout_marginBottom">4dp</item>
+        <item name="android:accessibilityHeading">true</item>
+        <item name="android:fontFamily">VolvoNovum-Medium</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@color/setup_title</item>
+    </style>
+
+    <style name="MetricRule">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:layout_columnSpan">2</item>
+        <item name="android:layout_gravity">fill_horizontal</item>
+        <item name="android:layout_marginVertical">3dp</item>
+        <item name="android:background">@color/setup_secondary</item>
+        <item name="android:alpha">0.24</item>
+    </style>
+
+    <style name="Metric.Value">
+        <item name="android:layout_columnWeight">1</item>
+        <item name="android:gravity">end</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+    </style>
 
     <style name="SetupButton" parent="Widget.AppCompat.Button">
         <item name="android:background">@drawable/setup_button</item>

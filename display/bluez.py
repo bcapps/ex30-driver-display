@@ -204,6 +204,7 @@ class Receiver(dbus.service.Object):
         if self.link or self.restarting or not props.get("Paired"):
             raise Rejected("Expected a bonded car and an idle display")
         print("Bluetooth display connection accepted", flush=True)
+        self.stream.reset()
         if not self.owner:
             temp = self.owner_file.with_suffix(".tmp")
             temp.write_text(address + "\n")
@@ -220,7 +221,6 @@ class Receiver(dbus.service.Object):
         self.link.setblocking(False)
         if self.recovery:
             self.recovery.update()
-        self.stream.reset()
         self.watch = GLib.io_add_watch(self.link.fileno(), GLib.PRIORITY_DEFAULT,
                                        GLib.IO_IN | GLib.IO_ERR | GLib.IO_HUP, self.read)
 
