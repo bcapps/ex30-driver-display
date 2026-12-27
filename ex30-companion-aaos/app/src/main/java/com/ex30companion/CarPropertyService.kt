@@ -75,10 +75,11 @@ class CarPropertyService(private val context: Context) {
 
     private fun publish(value: CarPropertyValue<*>) {
         val reading = if (value.status == CarPropertyValue.STATUS_AVAILABLE) value.value else null
-        if (value.propertyId == VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY && reading != null) {
-            readings.updateSpeed(reading as? Float, value.timestamp, SystemClock.elapsedRealtimeNanos())
-        } else {
-            readings.update(value.propertyId, reading)
+        when (val id = value.propertyId) {
+            VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY,
+            VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE ->
+                readings.updateTimed(id, reading as? Float, value.timestamp, SystemClock.elapsedRealtimeNanos())
+            else -> readings.update(id, reading)
         }
     }
 }

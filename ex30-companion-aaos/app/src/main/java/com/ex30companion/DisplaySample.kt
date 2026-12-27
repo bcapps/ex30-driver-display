@@ -2,6 +2,7 @@ package com.ex30companion
 
 import android.car.VehicleGear
 import android.car.VehiclePropertyIds
+import android.car.VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE
 import android.car.VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY
 import kotlin.math.abs
 
@@ -17,26 +18,32 @@ class DisplaySample(
     val startCue: String? = null,
     private val beforeDrive: Boolean = true
 ) {
-    private val speed = values[PERF_VEHICLE_SPEED_DISPLAY] as? DisplaySpeed
-    private val frame = DisplayFrame(
-        if (speed == null) values else values + (PERF_VEHICLE_SPEED_DISPLAY to speed.mps), startCue
-    )
+    private val speed = values[PERF_VEHICLE_SPEED_DISPLAY] as? TimedReading
+    private val power = values[EV_BATTERY_INSTANTANEOUS_CHARGE_RATE] as? TimedReading
+    private val frame = DisplayFrame(values.mapValues { (_, v) -> if (v is TimedReading) v.value else v }, startCue)
 
     // Check at send time, even if callbacks have stopped or Bluetooth just reconnected.
-    fun at(nowNs: Long): DisplayFrame = if (speed == null || speed.freshAt(nowNs)) frame
-        else DisplayFrame(frame.values - PERF_VEHICLE_SPEED_DISPLAY, startCue = null)
+    fun at(nowNs: Long): DisplayFrame {
+        val staleSpeed = speed?.freshAt(nowNs) == false
+        val stalePower = power?.freshAt(nowNs) == false
+        if (!staleSpeed && !stalePower) return frame
+        var fresh = frame.values
+        if (staleSpeed) fresh = fresh - PERF_VEHICLE_SPEED_DISPLAY
+        if (stalePower) fresh = fresh - EV_BATTERY_INSTANTANEOUS_CHARGE_RATE
+        return DisplayFrame(fresh, if (staleSpeed) null else startCue)
+    }
 
     fun next(values: Map<Int, Any>): DisplaySample {
         val gear = values[VehiclePropertyIds.GEAR_SELECTION] as? Int
-        val reading = values[PERF_VEHICLE_SPEED_DISPLAY] as? DisplaySpeed
-        val moving = reading != null && reading.mps != 0f
+        val reading = values[PERF_VEHICLE_SPEED_DISPLAY] as? TimedReading
+        val moving = reading != null && reading.value != 0f
         val outOfPark = gear != null && gear != VehicleGear.GEAR_UNKNOWN && gear != VehicleGear.GEAR_PARK
         val before = beforeDrive && !outOfPark && !moving
         val drivingGear = gear == VehicleGear.GEAR_DRIVE || gear == VehicleGear.GEAR_REVERSE
         val cue = when {
-            before && gear == VehicleGear.GEAR_PARK && reading?.mps == 0f -> "welcome"
+            before && gear == VehicleGear.GEAR_PARK && reading?.value == 0f -> "welcome"
             // An unbroken sequence from welcome through the first low-speed departure.
-            startCue != null && drivingGear && reading != null && abs(reading.mps) <= WALKING_PACE_MPS &&
+            startCue != null && drivingGear && reading != null && abs(reading.value) <= WALKING_PACE_MPS &&
                 speed?.freshAt(reading.measuredAtNs) == true -> "ready"
             else -> null
         }

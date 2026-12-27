@@ -10,7 +10,7 @@ Every line is one complete, flat snapshot, limited to 4096 bytes before the newl
 
 Missing fields clear the previous value. The property table lists the vehicle readings and their units. The selected gear is a letter. Switches are booleans. A positive normalized power value means charging or regeneration. [Field sources](../docs/properties.md) · [Android wire mapping](../app/src/main/java/com/ex30companion/WireFieldMapper.kt)
 
-`charge_state` carries `idle`, `charging`, `full` or `fault` when the car reports a known state. `charge_port_connected` reports the cable independently, `charge_target_pct` is the selected limit, and `charge_minutes_remaining` is the EX30’s estimate in whole minutes until the target is reached. Each field is optional. Unplugging clears the previous time estimate. If the car supplies only charge state, leaving the charging state also clears it.
+`charge_state` carries `idle`, `charging`, `full` or `fault` when the car reports a known state. `charge_port_connected` reports the cable independently, `charge_target_pct` is the selected limit, and `charge_minutes_remaining` is the EX30’s estimate in whole minutes until the target is reached. Each field is optional. Unplugging or leaving the charging state clears the estimate, even if the cable stays connected. Resuming requires a fresh estimate.
 
 `pack_temp_c` is the average traction-battery temperature in degrees Celsius. `battery_low` carries the vehicle’s low-energy flag. Each field is omitted when its reading is unavailable.
 
@@ -20,4 +20,4 @@ Android sends `start_cue: "welcome"` for the initial stationary Park reading and
 
 Android sends changed readings up to 20 times a second and a current snapshot at least once per second while connected. The Pi closes the connection and clears the instruments after three seconds without a valid snapshot. The same timeout applies while waiting for the first snapshot.
 
-Speed expires independently. At three seconds from the last valid vehicle timestamp, Android omits `speed_display_aaos` and `start_cue`, including on reconnect. Other readings continue. A newer speed timestamp refreshes the reading even if the speed stays constant. Replayed timestamps and Bluetooth heartbeats cannot extend its lifetime.
+Speed and battery power expire independently three seconds after their respective vehicle timestamps. Expired speed also clears `start_cue`. A newer timestamp refreshes an unchanged reading. Replayed timestamps and Bluetooth heartbeats cannot extend its lifetime. An unavailable reading disappears immediately and only a newer sample can restore it in the same vehicle subscription.
