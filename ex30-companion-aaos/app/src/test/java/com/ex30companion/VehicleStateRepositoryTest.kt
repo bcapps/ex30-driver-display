@@ -1,25 +1,41 @@
 package com.ex30companion
 
+import android.car.VehicleGear.GEAR_DRIVE
+import android.car.VehicleGear.GEAR_PARK
 import android.car.VehiclePropertyIds.EV_CHARGE_PERCENT_LIMIT
 import android.car.VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED
 import android.car.VehiclePropertyIds.EV_CHARGE_STATE
 import android.car.VehiclePropertyIds.EV_CHARGE_TIME_REMAINING
+import android.car.VehiclePropertyIds.GEAR_SELECTION
 import android.car.VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY
 import android.car.hardware.property.EvChargeState.STATE_CHARGING
 import android.car.hardware.property.EvChargeState.STATE_NOT_CHARGING
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class VehicleStateRepositoryTest {
-    private val repository = VehicleStateRepository
-    private val remaining get() = repository.state.value[EV_CHARGE_TIME_REMAINING]
+    private val repository = VehicleStateRepository()
+    private val remaining get() = repository.sample.values[EV_CHARGE_TIME_REMAINING]
 
-    @After fun clear() = repository.clear()
+    @Test fun wakingRequiresFreshReadingsAndRearmsWelcome() {
+        repository.update(GEAR_SELECTION, GEAR_DRIVE)
+        repository.updateSpeed(0f, 1, 1)
+        repository.update(GEAR_SELECTION, GEAR_PARK)
+        repository.update(EV_CHARGE_PORT_CONNECTED, true)
+        repository.update(EV_CHARGE_PORT_CONNECTED, false)
+        assertNull(repository.sample.startCue)
+
+        repository.clear()
+        assertEquals(emptyMap<Int, Any>(), repository.sample.at(2).values)
+        repository.update(GEAR_SELECTION, GEAR_PARK)
+        assertNull(repository.sample.startCue)
+        repository.updateSpeed(0f, 2, 2)
+        assertEquals("welcome", repository.sample.startCue)
+    }
 
     @Test fun onlyNewSpeedSamplesExtendFreshnessEvenWhenCruising() {
-        fun frameAt(now: Long) = DisplaySample(repository.state.value).at(now)
+        fun frameAt(now: Long) = repository.sample.at(now)
         val second = 1_000_000_000L
         repository.updateSpeed(26f, second, second)
         val original = frameAt(second)
@@ -41,11 +57,11 @@ class VehicleStateRepositoryTest {
         for (invalid in listOf(Float.NaN, Float.POSITIVE_INFINITY, 101f, -101f, null)) {
             repository.updateSpeed(0f, 1, 1)
             repository.updateSpeed(invalid, 2, 2)
-            assertNull(repository.state.value[PERF_VEHICLE_SPEED_DISPLAY])
+            assertNull(repository.sample.values[PERF_VEHICLE_SPEED_DISPLAY])
         }
         for (timestamp in listOf(0L, -1L, 1L, 5_000_000_000L)) {
             repository.updateSpeed(10f, timestamp, 4_000_000_000L)
-            assertNull(repository.state.value[PERF_VEHICLE_SPEED_DISPLAY])
+            assertNull(repository.sample.values[PERF_VEHICLE_SPEED_DISPLAY])
         }
     }
 
@@ -60,7 +76,7 @@ class VehicleStateRepositoryTest {
         repository.update(EV_CHARGE_TIME_REMAINING, 3500)
         repository.update(EV_CHARGE_PORT_CONNECTED, true)
         assertNull(remaining)
-        assertEquals(80f, repository.state.value[EV_CHARGE_PERCENT_LIMIT])
+        assertEquals(80f, repository.sample.values[EV_CHARGE_PERCENT_LIMIT])
 
         repository.update(EV_CHARGE_TIME_REMAINING, 1200)
         assertEquals(1200, remaining)

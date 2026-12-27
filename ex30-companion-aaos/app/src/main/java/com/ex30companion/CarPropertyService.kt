@@ -12,47 +12,32 @@ import android.util.Log
 
 /** Subscriptions and lifecycle callbacks run on the main looper. */
 class CarPropertyService(private val context: Context) {
+    val readings = VehicleStateRepository()
     private var car: Car? = null
     private var manager: CarPropertyManager? = null
     private var callback: CarPropertyManager.CarPropertyEventCallback? = null
     private var generation = 0
-    private var parked = false
 
     fun start() {
         if (car != null) return
         val session = ++generation
         car = Car.createCar(context, null, Car.CAR_WAIT_TIMEOUT_DO_NOT_WAIT) { connection, ready ->
             if (session != generation) return@createCar
-            VehicleStateRepository.clear()
+            readings.clear()
             callback = null
             manager = if (ready) connection.getCarManager(Car.PROPERTY_SERVICE) as? CarPropertyManager else null
             val mgr = manager ?: return@createCar
             val observer = object : CarPropertyManager.CarPropertyEventCallback {
                 override fun onChangeEvent(value: CarPropertyValue<*>) {
-                    if (callback === this && (!parked || value.propertyId in wakeProperties)) publish(value)
+                    if (callback === this) publish(value)
                 }
 
                 override fun onErrorEvent(propId: Int, area: Int) {
-                    if (callback === this) VehicleStateRepository.update(propId, null)
+                    if (callback === this) readings.update(propId, null)
                 }
             }
             callback = observer
-            for (id in PropertyCatalog.permissions.keys) {
-                if (!parked || id in wakeProperties) subscribe(mgr, observer, id)
-            }
-        }
-    }
-
-    fun setParked(value: Boolean) {
-        if (parked == value) return
-        parked = value
-        val mgr = manager ?: return
-        val observer = callback ?: return
-        for (id in PropertyCatalog.permissions.keys - wakeProperties) {
-            if (parked) {
-                runCatching { mgr.unregisterCallback(observer, id) }
-                VehicleStateRepository.update(id, null)
-            } else subscribe(mgr, observer, id)
+            for (id in PropertyCatalog.permissions.keys) subscribe(mgr, observer, id)
         }
     }
 
@@ -63,7 +48,7 @@ class CarPropertyService(private val context: Context) {
         manager = null
         car?.disconnect()
         car = null
-        VehicleStateRepository.clear()
+        readings.clear()
     }
 
     private fun subscribe(mgr: CarPropertyManager, observer: CarPropertyManager.CarPropertyEventCallback, id: Int) {
@@ -84,19 +69,16 @@ class CarPropertyService(private val context: Context) {
             }
         } catch (failure: RuntimeException) {
             Log.d("CalmDisplay", "Property 0x${id.toString(16)} unavailable", failure)
-            VehicleStateRepository.update(id, null)
+            readings.update(id, null)
         }
     }
 
     private fun publish(value: CarPropertyValue<*>) {
         val reading = if (value.status == CarPropertyValue.STATUS_AVAILABLE) value.value else null
         if (value.propertyId == VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY && reading != null) {
-            VehicleStateRepository.updateSpeed(reading as? Float, value.timestamp, SystemClock.elapsedRealtimeNanos())
+            readings.updateSpeed(reading as? Float, value.timestamp, SystemClock.elapsedRealtimeNanos())
         } else {
-            VehicleStateRepository.update(value.propertyId, reading)
+            readings.update(value.propertyId, reading)
         }
     }
-
-    private val wakeProperties = setOf(VehiclePropertyIds.IGNITION_STATE, VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED,
-        VehiclePropertyIds.EV_CHARGE_STATE)
 }

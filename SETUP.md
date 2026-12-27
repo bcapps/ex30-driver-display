@@ -1,6 +1,6 @@
 # Setup
 
-Build the Android app and install the Pi kiosk from the same Git revision. Update both ends together for the current [snapshot format](ex30-companion-aaos/pi_bridge/protocol.md). Keep the existing Bluetooth pairing.
+Android 0.1.5 uses the [snapshot format](ex30-companion-aaos/pi_bridge/protocol.md) introduced in 0.1.4. If the Pi already runs 0.1.4, update just the Android app and keep the existing Bluetooth pairing.
 
 ## Raspberry Pi
 
@@ -43,9 +43,9 @@ On a retail EX30, enrolled testers can install or update EX30 Driver Display thr
 
 On Raspberry Pi OS, the first connection also prepares the SD card for power loss. Once the car address and its Bluetooth Classic bond are on disk, the Pi automatically configures a read-only boot partition and a RAM overlay for the system. The display keeps running. Keep power connected while these settings are saved. The first session still uses writable storage. Protection takes effect at the next normal boot with the pairing already saved.
 
-On later trips, the app connects in the background. When Android turns the screen off, the app closes the Bluetooth link, cancels retries and stops continuous vehicle readings, even with a cable connected. The service remains available for screen, ignition and charging changes. It requests no wake lock and schedules no wake-up alarms.
+On later trips, the app connects in the background when Android reports the center screen is on. While that screen stays on, the app keeps sending readings through accessory mode and after you unplug the charging cable.
 
-With the screen on, the EX30’s ignition signal can also pause the link. A connected cable keeps the charging display available in that case. If port status is unavailable, an explicit charging, target-reached or charging-fault state serves the same purpose. Unplugging immediately clears the charging view and gives the ignition 10 seconds to wake. Plugging back in cancels the timeout.
+When the screen turns off, the app closes its Bluetooth connection, cancels retries, releases all vehicle subscriptions and clears the readings. This also applies while charging. The service listens for the center screen to wake, then reconnects with fresh readings. It requests no wake lock and schedules no wake-up alarms. [Android display state](https://developer.android.com/reference/android/view/Display#getState())
 
 After a head-unit reboot the service starts on the normal Android boot broadcast for the user. Force-stopping the Android app requires opening it again.
 
@@ -83,6 +83,8 @@ journalctl -b -u ex30-display
 ```
 
 **Waiting for car** appears for up to 30 seconds at startup or after losing readings in D, R, N or while moving. A parked disconnect skips the spinner. Native HDMI enters standby and the Wayland fallback shows black. The Pi keeps listening while USB power is available. A new snapshot or a re-pair request wakes the screen.
+
+If the Pi goes dark while the EX30 shows charging progress, check the app’s status while parked. **Display asleep** means the app paused the link. **Waiting for display** means it is retrying. A green dot means Android wrote a snapshot, which does not confirm the Pi received it. The Pi can show charging without a speed reading.
 
 **Restart display to pair** means the initial pairing window expired. A live dash in the speed position can also mean the car has withheld the speed property or its permission.
 
@@ -130,6 +132,16 @@ sudo systemctl start ex30-display
 ```
 
 ## Preview and test
+
+To check sleep and wake on a paired Android 15 Automotive emulator, leave setup in the background. Replace `emulator-5580` with the car emulator’s serial from `adb devices`. Check the receiver after each step.
+
+```sh
+adb -s emulator-5580 shell cmd car_service inject-vhal-event IGNITION_STATE 3
+adb -s emulator-5580 shell cmd display power-off 0
+adb -s emulator-5580 shell cmd display power-reset 0
+```
+
+Switching to accessory mode should keep readings flowing. Turning off the center screen should stop them even while Android is awake. Restoring the screen should reconnect automatically.
 
 Run the preview and instrument tests from the repository root with Python 3, Pycairo, PyGObject and Pango 1.56 or later. On Raspberry Pi OS Trixie, install `python3-cairo python3-gi-cairo gir1.2-pango-1.0 python3-dbus` if you skipped the installer.
 

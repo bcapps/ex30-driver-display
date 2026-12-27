@@ -9,20 +9,20 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
 import android.os.IBinder
+import android.view.Display
 import androidx.core.app.NotificationCompat
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 
-class BridgeService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private lateinit var car: CarPropertyService
-    private val monitor = ParkedModeMonitor(scope)
+class BridgeService : Service(), DisplayManager.DisplayListener {
+    private val car = CarPropertyService(this)
+    private lateinit var displays: DisplayManager
     private var link: BridgeClient? = null
-    private var granted: Set<String>? = null
+    private var activePermissions: Set<String>? = null
+    private val active get() = activePermissions != null
+
+    // The center screen can stay on in accessory mode after the driver gets out.
+    private val screenOn get() = displays.getDisplay(Display.DEFAULT_DISPLAY)?.state == Display.STATE_ON
 
     override fun onCreate() {
         super.onCreate()
@@ -35,16 +35,9 @@ class BridgeService : Service() {
             .setSmallIcon(R.drawable.ic_display).setContentTitle(getString(R.string.app_name))
             .setContentText("Bluetooth display service").setContentIntent(open).setOngoing(true).build())
 
-        car = CarPropertyService(this)
-        monitor.start(this)
-        link = getSystemService(BluetoothManager::class.java).adapter?.let { BridgeClient(this, it, monitor) }
-        scope.launch {
-            monitor.state.collect {
-                runtime.setParked(it, AppTime.now())
-                car.setParked(it)
-                updateLink()
-            }
-        }
+        link = getSystemService(BluetoothManager::class.java).adapter?.let { BridgeClient(this, it, car.readings) }
+        displays = getSystemService(DisplayManager::class.java)
+        displays.registerDisplayListener(this, null)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -52,29 +45,48 @@ class BridgeService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        val permissions = PropertyCatalog.dangerousPermissions.filter {
-            checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
-        }.toSet()
-        if (permissions != granted) {
-            car.stop()
-            granted = permissions
-            car.start()
-        }
-        updateLink()
+        if (screenOn) resume() else pause()
         return START_STICKY
     }
 
-    private fun updateLink() {
-        link?.setTarget(if (monitor.state.value) null else BridgeSettings.address(this))
+    override fun onDisplayAdded(displayId: Int) = onDisplayChanged(displayId)
+
+    override fun onDisplayRemoved(displayId: Int) {
+        if (displayId == Display.DEFAULT_DISPLAY) pause()
+    }
+
+    override fun onDisplayChanged(displayId: Int) {
+        if (displayId != Display.DEFAULT_DISPLAY) return
+        val on = screenOn
+        if (on == active) return
+        if (on) resume() else pause()
+    }
+
+    private fun resume() {
+        val permissions = PropertyCatalog.dangerousPermissions.filter {
+            checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+        }.toSet()
+        if (permissions != activePermissions) {
+            if (active) car.stop()
+            activePermissions = permissions
+            car.start()
+        }
+        runtime.setPaused(false, AppTime.now())
+        link?.setTarget(BridgeSettings.address(this))
+    }
+
+    private fun pause() {
+        runtime.setPaused(true, AppTime.now())
+        link?.setTarget(null)
+        car.stop()
+        activePermissions = null
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        runtime.setParked(true, AppTime.now())
-        link?.setTarget(null)
-        scope.cancel()
-        car.stop()
+        displays.unregisterDisplayListener(this)
+        pause()
         super.onDestroy()
     }
 

@@ -11,8 +11,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DisplaySampleTest {
-    private fun DisplaySample.at(gear: Int, speed: Float, resting: Boolean = false) =
-        next(mapOf(GEAR_SELECTION to gear, PERF_VEHICLE_SPEED_DISPLAY to DisplaySpeed(speed, 1)), resting)
+    private fun DisplaySample.at(gear: Int, speed: Float) =
+        next(mapOf(GEAR_SELECTION to gear, PERF_VEHICLE_SPEED_DISPLAY to DisplaySpeed(speed, 1)))
 
     @Test fun staleSpeedDropsItsCueButLeavesOtherInstrumentsAlone() {
         val parked = DisplaySample().at(GEAR_PARK, 0f)
@@ -42,8 +42,6 @@ class DisplaySampleTest {
             assertNull(trafficLight.startCue)
             val parkedAgain = trafficLight.at(GEAR_PARK, 0f)
             assertNull(parkedAgain.at(gear, 0f).startCue)
-            val nextTrip = parkedAgain.at(GEAR_PARK, 0f, resting = true).at(GEAR_PARK, 0f)
-            assertEquals("ready", nextTrip.at(gear, 0f).startCue)
         }
     }
 
@@ -53,9 +51,9 @@ class DisplaySampleTest {
         assertNull(parked.at(GEAR_NEUTRAL, 0f).startCue)
         val ready = parked.at(GEAR_REVERSE, 0f)
         val late = mapOf(GEAR_SELECTION to GEAR_REVERSE, PERF_VEHICLE_SPEED_DISPLAY to DisplaySpeed(0f, 4_000_000_000L))
-        assertNull(ready.next(late, resting = false).startCue)
+        assertNull(ready.next(late).startCue)
         assertNull(ready.at(GEAR_PARK, 0f).at(GEAR_DRIVE, 0f).startCue)
-        val missingSpeed = ready.next(mapOf(GEAR_SELECTION to GEAR_REVERSE), resting = false)
+        val missingSpeed = ready.next(mapOf(GEAR_SELECTION to GEAR_REVERSE))
         assertNull(missingSpeed.startCue)
         assertNull(missingSpeed.at(GEAR_REVERSE, 0f).startCue)
     }

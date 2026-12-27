@@ -23,7 +23,7 @@ import java.util.UUID
 /** One bonded display, one writer, and no queue of old speed readings. */
 @SuppressLint("MissingPermission") // BridgeService checks BLUETOOTH_CONNECT before starting.
 class BridgeClient(private val context: Context, private val adapter: BluetoothAdapter,
-                   private val monitor: ParkedModeMonitor) {
+                   private val readings: VehicleStateRepository) {
     private val scope = CoroutineScope(Dispatchers.IO)
     private var target: String? = null
     private var job: Job? = null
@@ -98,7 +98,7 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
         var previousMode = -1
         var lastSent = 0L
         while (isActive) {
-            val sample = monitor.sample.at(SystemClock.elapsedRealtimeNanos())
+            val sample = readings.sample.at(SystemClock.elapsedRealtimeNanos())
             val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
             if (sample != previous || mode != previousMode || SystemClock.elapsedRealtime() - lastSent >= 1000L) {
                 writer.write(snapshot(sample, mode).toString())

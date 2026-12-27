@@ -74,7 +74,7 @@ class FrameTests(unittest.TestCase):
 
     @patch("dashboard.time.monotonic", return_value=0)
     @patch("dashboard.GLib")
-    def test_startup_and_driving_disconnect_show_the_spinner_only_briefly(self, glib, clock):
+    def test_late_charging_snapshot_wakes_the_panel_after_the_spinner_times_out(self, glib, clock):
         stream = dashboard.Stream()
         present = Mock()
         ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 96, 24))
@@ -93,6 +93,14 @@ class FrameTests(unittest.TestCase):
             clock.return_value += dashboard.WAIT_SECONDS
             paint(ctx, 96, 24, present)
             present.assert_called_with(False)
+
+            # A new connection can arrive after standby, before any speed reading.
+            clock.return_value += 8
+            stream.reset()
+            stream.feed(b'{"speed_unit":"mph","distance_unit":"mi","charge_port_connected":true,'
+                        b'"charge_state":"charging","soc_aaos":61500,"usable_capacity_wh":150000}\n')
+            paint(ctx, 96, 24, present)
+            present.assert_called_with(True)
 
     def test_hdmi_standby_and_wake_use_modesets(self):
         kms = MagicMock()

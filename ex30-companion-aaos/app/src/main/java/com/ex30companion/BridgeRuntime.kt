@@ -27,8 +27,8 @@ internal class BridgeRuntime {
 
     fun activeMs(now: AppTime) = totalActiveMs + (activeSince?.let { now.awakeMs - it } ?: 0L)
 
-    fun setParked(parked: Boolean, now: AppTime) {
-        if (parked) {
+    fun setPaused(paused: Boolean, now: AppTime) {
+        if (paused) {
             totalActiveMs = activeMs(now)
             activeSince = null
             if (pausedAt == null) pausedAt = now

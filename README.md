@@ -17,7 +17,7 @@ The Pi app loads Volvo Novum Regular, SemiLight and Medium directly from [displa
 
 ## Connect
 
-Install the car app and the Pi display from the same revision. Version 0.1.4 sends one flat snapshot per line. Both devices need the new format. Keep the existing Bluetooth pairing.
+Android 0.1.5 uses the same Bluetooth snapshot format as 0.1.4. If the Pi runs 0.1.4, update just the car app and keep the existing pairing.
 
 1. Install the Pi display on a Raspberry Pi with Bluetooth Classic and an attached screen.
 2. Open **EX30 Driver Display** on the parked car and tap **Find display**. Grant the vehicle and Nearby devices permissions Android requests.
@@ -50,7 +50,7 @@ A missing speed displays a dash. Each snapshot replaces all the previous reading
 
 When the car first reports Park and zero speed after waking, the display fades in “Hello” and a short starting prompt. Range and battery appear on the right in the car’s units against a plain background. The 320 ms fade is this project’s timing. [EX90 dashboard walk-through](https://www.youtube.com/watch?v=7fxO3fzyoW0&t=892s) · [Volvo’s starting instructions](https://www.volvocars.com/uk/support/car/ex90/article/47d2c97fd33effd3c0a8cc3718c999b7-58bf8ef6ce7e618dc0a8b04a2f79ccf2-8664b2fa77a7e089c0a8296870d1a409/47d2c97fd33effd3c0a8cc3718c999b7-4e78107d596eb7b6c0a8b0970bdcd43f-8664b2fa77a7e089c0a8296870d1a409/) · [Welcome in daylight](docs/welcome-day.png) · [Animated transition](docs/welcome-to-drive.gif)
 
-Selecting D, R or N, or detecting motion, starts a 320 ms crossfade. The greeting, starting prompt and optional odometer fade down four pixels as the driving instruments appear. Range and battery crossfade from right to left while the gear and other indicators stay in place and update live. The car app remembers that driving has started across Bluetooth reconnects and later stops in Park. Screen and ignition changes rearm the greeting for the next wake. A connected cable keeps the charging or parked plug view while the head unit is awake.
+Selecting D, R or N, or detecting motion, starts a 320 ms crossfade. The greeting, starting prompt and optional odometer fade down four pixels as the driving instruments appear. Range and battery crossfade from right to left while the gear and other indicators stay in place and update live. The car app remembers that driving has started across Bluetooth reconnects and later stops in Park. The driver display follows the center screen’s power state, including in accessory mode and while charging. A screen wake rearms the greeting.
 
 On the first shift from Park into Drive or Reverse, a small green **READY** in regular weight appears beneath the battery percentage, aligned with the left edge of the range. It clears above 5 km/h (about 3 mph) or when you select Park or Neutral and stays off at traffic lights. The app infers this cue from gear and speed. The 5 km/h cutoff is our interpretation of Volvo’s “walking pace.” [EX90 starting sequence](https://www.volvocars.com/us/support/car/ex90/article/47d2c97fd33effd3c0a8cc3718c999b7-4e78107d596eb7b6c0a8b0970bdcd43f-8664b2fa77a7e089c0a8296870d1a409/) · [Day preview](docs/ready-day.png) · [Night preview](docs/ready-night.png)
 
@@ -84,9 +84,9 @@ Tested with Google’s Android 15 Automotive emulator and a separate ARM64 Linux
 
 After the emulated car forgot its display, the Pi rejected an incorrect screen code. Entering the correct code and approving Android’s Bluetooth request restored the live instruments with a fresh Classic pairing. A separate Raspberry Pi OS test verified that recovery allows one writable boot and that a replacement key persisted across the next read-only boot.
 
-The welcome flow was also exercised over the paired virtual radios. Selecting a driving gear dismissed the greeting, reconnecting in Park kept the driving instruments, and an ignition sleep/wake cycle restored the greeting.
+The welcome flow was also exercised over the paired virtual radios. Selecting a driving gear dismissed the greeting, reconnecting in Park kept the driving instruments, and turning the center screen off and back on restored the greeting.
 
-On the Android 15 Automotive emulator, unplugging shortly before ignition-on kept the speed and power subscriptions active. Staying in ACC after unplugging suspended them after 10 seconds. The Pi display loop separately cleared and restored the screen over local test sockets. HDMI standby and wake still need a check on the physical panel.
+On the Android 15 Automotive emulator, the Bluetooth link stayed live through accessory mode, unplugging and turning off the secondary display. Turning off the center screen alone released all vehicle subscriptions, even with a cable attached. The service stayed idle through a restart until the screen woke. The Pi display loop separately cleared and restored the screen over local test sockets. HDMI standby and wake still need a check on the physical panel.
 
 On Google’s API 35 Automotive emulator, the vehicle layer reported a zero odometer, but the app had no mileage access. The turn-lamp property was absent. Setup still reached Bluetooth discovery. For the visible cases, the Pi renderer replayed simulated left, right, hazard, off and missing readings from the Android mapper in both themes at 1280 × 400.
 
