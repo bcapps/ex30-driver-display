@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 class BridgeService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var car: CarPropertyService
-    private lateinit var monitor: ParkedModeMonitor
+    private val monitor = ParkedModeMonitor(scope)
     private var link: BridgeClient? = null
     private var granted: Set<String>? = null
 
@@ -36,7 +36,7 @@ class BridgeService : Service() {
             .setContentText("Bluetooth display service").setContentIntent(open).setOngoing(true).build())
 
         car = CarPropertyService(this)
-        monitor = ParkedModeMonitor(this, scope)
+        monitor.start(this)
         link = getSystemService(BluetoothManager::class.java).adapter?.let { BridgeClient(this, it, monitor) }
         scope.launch {
             monitor.state.collect {
@@ -71,7 +71,6 @@ class BridgeService : Service() {
 
     override fun onDestroy() {
         link?.setTarget(null)
-        monitor.release()
         scope.cancel()
         car.stop()
         super.onDestroy()

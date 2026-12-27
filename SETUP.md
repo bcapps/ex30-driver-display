@@ -1,6 +1,6 @@
 # Setup
 
-Build the Android app and install the Pi kiosk from the same Git revision. Update both ends to 0.1.2 together. A 0.1.1 device and a 0.1.2 device cannot exchange readings. The existing Bluetooth pairing still works.
+Build the Android app and install the Pi kiosk from the same Git revision. You can update from 0.1.2 to 0.1.3 in either order. If you still use 0.1.1, update both ends together because the Bluetooth format changed in 0.1.2. Keep the existing pairing.
 
 ## Raspberry Pi
 
@@ -43,7 +43,11 @@ On a retail EX30, enrolled testers can install or update EX30 Driver Display thr
 
 On Raspberry Pi OS, the first connection also prepares the SD card for power loss. Once the car address and its Bluetooth Classic bond are on disk, the Pi automatically configures a read-only boot partition and a RAM overlay for the system. The display keeps running. Keep power connected while these settings are saved. The first session still uses writable storage. Protection takes effect at the next normal boot with the pairing already saved.
 
-On later trips, the app connects to that display in the background. It closes the connection when the EX30 indicates the driver has left or its screen turns off. A connected charge port keeps the link active. If port status is unavailable, an explicit charging, target-reached or charging-fault state also keeps the link active. After a head-unit reboot the service starts on the normal Android boot broadcast for the user. Force-stopping the Android app requires opening it again.
+On later trips, the app connects in the background. It closes the connection when the EX30 indicates the driver has left or its screen turns off. A connected charge port keeps the link active. If port status is unavailable, an explicit charging, target-reached or charging-fault state also keeps the link active.
+
+Unplugging immediately clears the charging view. If the car still reports that it’s asleep, the app gives it 10 seconds to wake before closing the link. Waking the car or plugging back in cancels that timeout.
+
+After a head-unit reboot the service starts on the normal Android boot broadcast for the user. Force-stopping the Android app requires opening it again.
 
 ## Re-pair from the car
 
@@ -64,7 +68,9 @@ systemctl status ex30-display
 journalctl -b -u ex30-display
 ```
 
-**Waiting for car** means the saved car is disconnected or its readings have stopped. **Restart display to pair** means the initial pairing window expired. A live dash in the speed position can also mean the car has withheld the speed property or its permission.
+**Waiting for car** appears for up to 30 seconds at startup or after losing readings in D, R, N or while moving. A parked disconnect skips the spinner. Native HDMI enters standby and the Wayland fallback shows black. The Pi keeps listening while USB power is available. A new snapshot or a re-pair request wakes the screen.
+
+**Restart display to pair** means the initial pairing window expired. A live dash in the speed position can also mean the car has withheld the speed property or its permission.
 
 During initial setup, `journalctl -b -u ex30-protect-storage` reports when protection is configured. After restarting, `findmnt -no FSTYPE /` should show `overlay`. Both `findmnt -no OPTIONS /media/root-ro` (the underlying SD filesystem) and `findmnt -no OPTIONS /boot/firmware` should include `ro`. Use the stock kernel mount options. A custom `rw` argument in `cmdline.txt` leaves the underlying filesystem writable.
 

@@ -9,7 +9,7 @@ Only supported, permitted, available values enter a snapshot. The app uses the p
 | `RANGE_REMAINING` | Car-estimated remaining distance in metres. A mile is 1,609.344 m. |
 | `PERF_ODOMETER` | Total vehicle distance in kilometres, converted to metres for Bluetooth. The welcome face shows completed whole units in the selected distance unit. Requires the optional third-party mileage permission. |
 | `EV_BATTERY_LEVEL` | Remaining energy in Wh. Divide by `EV_CURRENT_BATTERY_CAPACITY` or, when unavailable, `INFO_EV_BATTERY_CAPACITY`. The factory’s displayed percentage can differ from this estimate. |
-| `FUEL_LEVEL_LOW` | If the car reports low traction-battery energy, the small battery icon shows at least amber. The rounded percentage also selects amber at 15%, orange at 10%, and red at 5% and below. |
+| `FUEL_LEVEL_LOW` | If the car reports low traction-battery energy, the battery icon or charging bolt shows at least amber. The rounded percentage also selects amber at 15%, orange at 10%, and red at 5% and below. |
 | `EV_BATTERY_AVERAGE_TEMPERATURE` | A snowflake beside the battery percentage appears below 0°C pack temperature. A reading at or above 0°C, or an unavailable reading, clears it. |
 | `GEAR_SELECTION`, `PARKING_BRAKE_ON` | Highlight the selected gear and show the steady engaged parking brake independently. |
 | `TURN_SIGNAL_LIGHT_STATE` | Actual right and left lamps. Both green arrows light together when both lamps are on. The car supplies each on and off pulse. Requires the optional exterior-light read permission. |

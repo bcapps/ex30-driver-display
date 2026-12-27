@@ -17,7 +17,7 @@ FADE_OFFSET = 4
 # In the EX90 artwork, a 64% charge fills about 61% of the panel width.
 CHARGE_TRACK_WIDTH = WIDTH - 112
 DRIVING_ENERGY_X = 192
-PARKED_ENERGY_X = 1450
+WELCOME_ENERGY_X = 1450
 GEAR_X = 1868
 # EX30 daylight palette and the darker EX90 instrument background.
 DAY = ("#f0f0f0", "#444444", "#969696", "#d6d6d6", "#c52631", "#22764c")
@@ -60,7 +60,7 @@ def layout(text, size, weight=REGULAR, tracking=0):
     line.set_font_description(font)
     line.set_text(text, -1)
     attrs = Pango.AttrList()
-    attrs.insert(Pango.attr_font_features_new("case" if text == "%" else "tnum,lnum"))
+    attrs.insert(Pango.attr_font_features_new("tnum,lnum,case" if text.endswith("%") else "tnum,lnum"))
     if tracking:
         attrs.insert(Pango.attr_letter_spacing_new(round(tracking * Pango.SCALE)))
     line.set_attributes(attrs)
@@ -190,6 +190,19 @@ def turn_arrows(ctx, mask, color):
     ctx.fill()
 
 
+def lightning(ctx, x, y, scale, ink):
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(scale, scale)
+    set_color(ctx, ink)
+    ctx.move_to(5, -21)
+    for point in ((-11, 3), (-1, 3), (-5, 19), (11, -6), (1, -6)):
+        ctx.line_to(*point)
+    ctx.close_path()
+    ctx.fill()
+    ctx.restore()
+
+
 def power_meter(ctx, milliwatts, ink, track, regen):
     # Battery power is positive under regen in the fork's wire convention.
     x, neutral = 1785, 211
@@ -201,12 +214,7 @@ def power_meter(ctx, milliwatts, ink, track, regen):
     set_color(ctx, regen if kw > 0 else ink)
     ctx.rectangle(x, neutral if kw >= 0 else neutral - length, 9, length)
     ctx.fill()
-    set_color(ctx, ink)
-    ctx.move_to(x - 24, neutral - 21)
-    for dx, dy in [(-40, 3), (-30, 3), (-34, 19), (-18, -6), (-28, -6)]:
-        ctx.line_to(x + dx, neutral + dy)
-    ctx.close_path()
-    ctx.fill()
+    lightning(ctx, x - 29, neutral, 1, ink)
 
 
 def charge_plug(ctx, ink):
@@ -274,12 +282,16 @@ class PercentLabel:
         paint_text(ctx, "%", x + self.sign_x, y + self.sign_y, self.sign_size, ink, weight=LIGHT)
 
 
+def out_of_park_or_moving(fields):
+    speed = number(fields, "speed_display_aaos")
+    return fields.get("gear_selected") in ("D", "R", "N") or speed not in (None, 0)
+
+
 def display_mode(fields):
+    if out_of_park_or_moving(fields):
+        return "driving"
     gear = fields.get("gear_selected")
     plugged = fields.get("charge_port_connected")
-    speed = number(fields, "speed_display_aaos")
-    if gear in ("D", "R", "N") or speed not in (None, 0):
-        return "driving"
     if plugged is not False:
         state = fields.get("charge_state")
         if state in ("charging", "full", "fault"):
@@ -289,7 +301,7 @@ def display_mode(fields):
             return "charging"
         if plugged is True:
             return "waiting" if state == "idle" else "plugged"
-    if fields.get("start_cue") == "welcome" and gear == "P" and speed == 0:
+    if fields.get("start_cue") == "welcome" and gear == "P" and number(fields, "speed_display_aaos") == 0:
         return "welcome"
     return "driving"
 
@@ -298,19 +310,20 @@ def charging_details(fields):
     remaining = number(fields, "charge_seconds_remaining")
     if remaining is not None and remaining > 0:
         hours, minutes = divmod(math.ceil(remaining / 60), 60)
-        duration = ["Done in"]
+        duration = []
         if hours:
-            duration.extend((str(hours), "h"))
+            duration.append(f"{hours} h")
         if minutes:
-            duration.extend((str(minutes), "min"))
-        yield duration
+            duration.append(f"{minutes} min")
+        yield "Done in", " ".join(duration)
     power = number(fields, "battery_power_mw")
     if power is not None and power >= 100_000:
         kw = power / 1_000_000
-        yield (f"{kw:.1f}".removesuffix(".0") if kw < 10 else whole(kw), "kW")
+        value = f"{kw:.1f}".removesuffix(".0") if kw < 10 else whole(kw)
+        yield "Power", f"{value} kW"
 
 
-def paint_parked(ctx, fields, face_height, dark, mode):
+def paint_charging(ctx, fields, face_height, dark, mode):
     ink = NIGHT[1] if dark else "#2e2e2e"
     percent = battery_percent(fields)
     bar_top = HEIGHT / 2 - 0.29 * face_height
@@ -328,28 +341,32 @@ def paint_parked(ctx, fields, face_height, dark, mode):
         ctx.rectangle(0, bar_top, CHARGE_TRACK_WIDTH * percent / 100, bar_height)
         ctx.fill()
 
-    if mode == "welcome":
-        paint_text(ctx, WELCOME_LABELS[0], 320, 211, 88, ink, weight=MEDIUM)
-        paint_text(ctx, WELCOME_LABELS[1], 320, 268, 32, ink)
-        odometer = distance_reading(fields, "odometer_m")
-        if odometer:
-            value, unit = odometer
-            x = PARKED_ENERGY_X
-            for token in f"{int(value):,}".split(",") + [unit]:
-                x += paint_text(ctx, token, x, 361, 28, ink, weight=LIGHT) + 6
-        paint_energy(ctx, fields, dark, mode)
-        return
+    charge_x, status_x = 208, 832
+    icon = battery_ink(percent, fields.get("battery_low"), dark)
+    if mode == "charging":
+        lightning(ctx, 116, 170, 1.8, icon)
+    else:
+        battery(ctx, 88, 158, percent, icon)
+    reading = f"{whole(percent)}%" if percent is not None else "–"
+    width = paint_text(ctx, reading, charge_x, 224, 152, ink)
+    if cold_pack(fields):
+        snowflake(ctx, charge_x + width + 32, 170, 20, ink)
 
-    title = CHARGE_TITLES[mode]
-    paint_text(ctx, title, 320, 211, 88, ink)
+    def detail(x, label, value):
+        paint_text(ctx, label, x, 264, 28, ink, weight=LIGHT)
+        paint_text(ctx, value, x, 305, 36, ink)
+
+    distance = distance_reading(fields, "range_m_aaos")
+    if distance:
+        value, unit = distance
+        detail(charge_x, "Range", f"{whole(value)} {unit}")
+
+    paint_text(ctx, CHARGE_TITLES[mode], status_x, 208, 76, ink)
     if mode == "fault":
-        paint_text(ctx, "Charging interrupted", 320, 268, 32, ink)
+        paint_text(ctx, "Charging interrupted", status_x, 283, 36, ink)
     elif mode == "charging":
-        x = 320
-        for group in charging_details(fields):
-            for token in group:
-                x += paint_text(ctx, token, x, 268, 36, ink, weight=LIGHT) + 7
-            x += 22
+        for i, (label, value) in enumerate(charging_details(fields)):
+            detail(status_x + i * 376, label, value)
 
     target = number(fields, "charge_target_pct")
     if target is not None and 0 <= target <= 100:
@@ -365,8 +382,20 @@ def paint_parked(ctx, fields, face_height, dark, mode):
         limit.paint(ctx, label_x, bar_bottom - tick_height / 2 + limit.baseline_from_center, ink)
 
 
-def paint_energy(ctx, fields, dark, mode):
-    left = DRIVING_ENERGY_X if mode == "driving" else PARKED_ENERGY_X
+def paint_welcome(ctx, fields, dark):
+    ink = NIGHT[1] if dark else "#2e2e2e"
+    paint_text(ctx, WELCOME_LABELS[0], 320, 211, 88, ink, weight=MEDIUM)
+    paint_text(ctx, WELCOME_LABELS[1], 320, 268, 32, ink)
+    odometer = distance_reading(fields, "odometer_m")
+    if odometer:
+        value, unit = odometer
+        x = WELCOME_ENERGY_X
+        for token in f"{int(value):,}".split(",") + [unit]:
+            x += paint_text(ctx, token, x, 361, 28, ink, weight=LIGHT) + 6
+    paint_energy(ctx, fields, dark, WELCOME_ENERGY_X)
+
+
+def paint_energy(ctx, fields, dark, left):
     ink = NIGHT[1] if dark else DAY[1]
     distance = distance_reading(fields, "range_m_aaos")
     if distance:
@@ -381,7 +410,7 @@ def paint_energy(ctx, fields, dark, mode):
     percent = battery_percent(fields)
     low = fields.get("battery_low")
     cold = cold_pack(fields)
-    if percent is not None or low is True or cold or mode in CHARGE_TITLES:
+    if percent is not None or low is True or cold:
         battery(ctx, left + 4, 230, percent, battery_ink(percent, low, dark))
         x = left + 69
         if percent is None:
@@ -405,6 +434,7 @@ def paint_driving(ctx, fields, face_height, dark):
     else:
         paint_text(ctx, "–", 954, 291, 210, ink, align=0.5)
 
+    paint_energy(ctx, fields, dark, DRIVING_ENERGY_X)
     if fields.get("start_cue") == "ready" and fields.get("gear_selected") in ("D", "R"):
         paint_text(ctx, "READY", DRIVING_ENERGY_X, 302, 26, "#70bd85" if dark else "#208a44")
     power = number(fields, "battery_power_mw")
@@ -478,19 +508,18 @@ def draw(ctx, width, height, fields, *, dark=False, message="", transition=None)
         ctx.restore()
         return True
     face_height = min(height / scale, WIDTH / 4)
-    if mode != "driving":
-        fade(ctx, progress, paint_parked, fields, face_height, dark, mode)
-        if mode in CHARGE_TITLES:
-            paint_energy(ctx, fields, dark, mode)
+    if mode == "welcome":
+        fade(ctx, progress, paint_welcome, fields, dark)
+    elif mode in CHARGE_TITLES:
+        fade(ctx, progress, paint_charging, fields, face_height, dark, mode)
     else:
         paint_driving(ctx, fields, face_height, dark)
-        paint_energy(ctx, fields, dark, mode)
         if progress < 1 and transition.previous == "welcome":
             ctx.push_group()
             set_color(ctx, bg)
             ctx.paint()
             ctx.translate(0, FADE_OFFSET * transition.departure * progress)
-            fade(ctx, transition.departure, paint_parked, fields, face_height, dark, "welcome")
+            fade(ctx, transition.departure, paint_welcome, fields, dark)
             ctx.pop_group_to_source()
             ctx.paint_with_alpha(1 - progress)
     gear_column(ctx, fields.get("gear_selected"), ink, track)

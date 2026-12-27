@@ -196,15 +196,28 @@ class InstrumentTests(unittest.TestCase):
             with self.subTest(changes=changes):
                 self.assertNotIn("897", labels(dict(parked, odometer_m=897_000, **changes)))
 
-    def test_parked_bar_follows_charge_and_only_active_charging_pulses(self):
+    def test_unplug_returns_to_welcome_without_a_charge_bar(self):
+        fields = {"charge_state": "charging", "charge_port_connected": True, "start_cue": "welcome",
+                  "gear_selected": "P", "speed_display_aaos": 0, "soc_aaos": 80, "usable_capacity_wh": 100}
+        for dark in (False, True):
+            ctx = canvas()
+            cluster.draw(ctx, 960, 240, fields, dark=dark)
+            unplugged = dict(fields, charge_port_connected=False)
+            self.assertEqual(cluster.display_mode(unplugged), "welcome")
+            cluster.draw(ctx, 960, 240, unplugged, dark=dark)
+            surface = ctx.get_target()
+            surface.flush()
+            pixels = memoryview(surface.get_data()).cast("I")
+            self.assertEqual(pixels[120 * 960 + 10], pixels[0])
+            self.assertEqual(labels(unplugged), [*cluster.WELCOME_LABELS, "80", "%", *"RPD"])
+
+    def test_charge_bar_follows_charge_and_only_active_charging_pulses(self):
         parked = {"gear_selected": "P", "speed_display_aaos": 0, "usable_capacity_wh": 100}
         for dark in (True, False):
-            for state in ("welcome", "plugged", "idle", "charging", "full", "fault"):
-                fields = dict(parked, start_cue="welcome")
-                if state != "welcome":
-                    fields["charge_port_connected"] = True
-                    if state != "plugged":
-                        fields["charge_state"] = state
+            for state in ("plugged", "idle", "charging", "full", "fault"):
+                fields = dict(parked, start_cue="welcome", charge_port_connected=True)
+                if state != "plugged":
+                    fields["charge_state"] = state
 
                 def sample(value, now):
                     ctx = canvas()
@@ -343,12 +356,12 @@ class InstrumentTests(unittest.TestCase):
         fields = {"charge_state": "charging", "soc_aaos": 32_000, "usable_capacity_wh": 50_000,
                   "range_m_aaos": 160934.4, "distance_unit": "mi", "battery_power_mw": 7_200_000,
                   "charge_target_pct": 90, "charge_seconds_remaining": 4450}
-        self.assertEqual(labels(fields), ["Charging", "Done in", "1", "h", "15", "min", "7.2", "kW",
-                                           "90", "%", "100", "mi", "64", "%"])
+        self.assertEqual(labels(fields), ["64%", "Range", "100 mi", "Charging", "Done in", "1 h 15 min",
+                                          "Power", "7.2 kW", "90", "%"])
         self.assertEqual(labels({"charge_state": "charging", "battery_power_mw": -1_000_000,
-                                 "charge_target_pct": 150, "charge_seconds_remaining": 0}), ["Charging", "–"])
-        self.assertEqual(list(cluster.charging_details({"charge_seconds_remaining": 3600})), [["Done in", "1", "h"]])
-        self.assertEqual(list(cluster.charging_details({"charge_seconds_remaining": 1})), [["Done in", "1", "min"]])
+                                 "charge_target_pct": 150, "charge_seconds_remaining": 0}), ["–", "Charging"])
+        self.assertEqual(list(cluster.charging_details({"charge_seconds_remaining": 3600})), [("Done in", "1 h")])
+        self.assertEqual(list(cluster.charging_details({"charge_seconds_remaining": 1})), [("Done in", "1 min")])
 
     def test_parked_charge_labels(self):
         fields = dict(charge_port_connected=True, charge_target_pct=80, soc_aaos=80, usable_capacity_wh=100,
@@ -356,9 +369,9 @@ class InstrumentTests(unittest.TestCase):
         for state, titles in (("idle", ["Waiting"]), ("full", ["Done"]),
                               ("fault", ["Charging fault", "Charging interrupted"])):
             sample = dict(fields, charge_state=state)
-            self.assertEqual(labels(sample), [*titles, "80", "%", "80", "%"])
-        self.assertEqual(labels({"charge_port_connected": True}), ["Plugged in", "–"])
-        self.assertEqual(labels({"charge_state": "fault"}), ["Charging fault", "Charging interrupted", "–"])
+            self.assertEqual(labels(sample), ["80%", *titles, "80", "%"])
+        self.assertEqual(labels({"charge_port_connected": True}), ["–", "Plugged in"])
+        self.assertEqual(labels({"charge_state": "fault"}), ["–", "Charging fault", "Charging interrupted"])
 
     def test_battery_warning_bands_and_vehicle_flag(self):
         for dark in (False, True):
@@ -459,9 +472,10 @@ class InstrumentTests(unittest.TestCase):
                     self.assertTrue(ink(12, 100, 350, 395))
                     continue
 
-                # The battery and percentage stay aligned independently of the target.
-                self.assertTrue(ink(1450, 1510, 235, 280))
-                self.assertTrue(ink(1519, 1545, 235, 280))
+                # Both the digit and the percent sign use the full 108-pixel ink height.
+                for left, right in ((208, 306), (307, 460)):
+                    rows = [y for _, y in ink(left, right, 100, 250)]
+                    self.assertAlmostEqual(max(rows) - min(rows) + 1, 108, delta=2)
                 self.assertFalse(ink(marker + 4, marker + 100, 350, 395))
                 xs, ys = zip(*ink(marker - 112, marker - 4, 350, 395))
                 self.assertLessEqual(max(xs), marker - 10)

@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import cairo
 
@@ -44,6 +44,85 @@ class FrameTests(unittest.TestCase):
             paint(ctx, 32, 16, Mock())
             paint(ctx, 32, 16, Mock())
             idle.assert_called_once()
+
+    @patch("dashboard.GLib")
+    def test_parked_disconnect_sleeps_until_a_snapshot_or_repair_prompt(self, glib):
+        stream = dashboard.Stream()
+        present = Mock()
+        ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 96, 24))
+        with patch.object(dashboard, "Stream", return_value=stream), patch.object(dashboard, "Receiver") as receiver, \
+                patch.object(dashboard.dbus, "SystemBus"):
+            paint = dashboard.frame_painter(Mock(), Mock())
+            paint(ctx, 96, 24, present)
+            glib.idle_add.call_args.args[0]()
+            receiver.return_value.waiting = dashboard.WAITING_FOR_CAR
+            for fields in (b'{"gear_selected":"P"}', b'{"charge_state":"charging"}'):
+                stream.feed(b'{"type":"state","fields":' + fields + b'}\n')
+                paint(ctx, 96, 24, present)
+                present.assert_called_with(True)
+                stream.reset()
+                glib.timeout_add.reset_mock()
+                paint(ctx, 96, 24, present)
+                present.assert_called_with(False)
+                glib.timeout_add.assert_not_called()
+                pixels = memoryview(ctx.get_target().get_data()).cast("I")
+                self.assertFalse(any(pixel & 0xffffff for pixel in pixels))
+
+            receiver.return_value.waiting = "Re-pair code  123456"
+            paint(ctx, 96, 24, present)
+            present.assert_called_with(True)
+
+    @patch("dashboard.time.monotonic", return_value=0)
+    @patch("dashboard.GLib")
+    def test_startup_and_driving_disconnect_show_the_spinner_only_briefly(self, glib, clock):
+        stream = dashboard.Stream()
+        present = Mock()
+        ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 96, 24))
+        with patch.object(dashboard, "Stream", return_value=stream):
+            paint = dashboard.frame_painter(Mock(), Mock())
+        for start in (0, 100):
+            clock.return_value = start
+            if start:
+                stream.feed(b'{"type":"state","fields":{"gear_selected":"D","speed_display_aaos":12}}\n')
+                paint(ctx, 96, 24, present)
+                stream.reset()
+            glib.timeout_add.reset_mock()
+            paint(ctx, 96, 24, present)
+            present.assert_called_with(True)
+            glib.timeout_add.assert_called_once()
+            clock.return_value += dashboard.WAIT_SECONDS
+            paint(ctx, 96, 24, present)
+            present.assert_called_with(False)
+
+    def test_hdmi_standby_and_wake_use_modesets(self):
+        kms = MagicMock()
+        mode = kms.ResourceManager.return_value.reserve_connector.return_value.get_default_mode.return_value
+        mode.hdisplay, mode.vdisplay = 96, 24
+        kms.DumbFramebuffer.return_value.stride.return_value = 96 * 4
+        request = kms.AtomicReq.return_value
+        request.commit_sync.return_value = 0
+        with patch.dict("sys.modules", pykms=kms):
+            import native
+            with patch.object(native, "connected_panel", return_value=("card0", "HDMI-A-1")):
+                screen = native.Screen()
+            screen.present(True)
+            request.reset_mock()
+            screen.present(False)
+            screen.present(False)
+            request.add.assert_called_once_with(screen.crtc, "ACTIVE", 0)
+            request.commit_sync.assert_called_once_with(allow_modeset=True)
+            screen.present(True)
+            request.add_crtc.assert_called_once_with(screen.crtc, screen.mode)
+            request.commit_sync.assert_called_with(allow_modeset=True)
+            screen.present(True)
+            request.commit_sync.assert_called_with(allow_modeset=False)
+
+            # If the panel rejects standby, still present the black frame.
+            request.reset_mock()
+            request.commit_sync.side_effect = [-1, 0]
+            screen.present(False)
+            self.assertEqual(request.commit_sync.call_count, 2)
+            request.commit_sync.assert_called_with(allow_modeset=False)
 
     def test_radio_power_transition_is_retried_before_exporting_the_profile(self):
         import bluez

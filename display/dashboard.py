@@ -9,8 +9,10 @@ from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 
 from bluez import AdapterNotReady, Receiver
-from cluster import FaceTransition, WAITING_FOR_CAR, draw
+from cluster import FaceTransition, WAITING_FOR_CAR, draw, out_of_park_or_moving
 from stream import Stream
+
+WAIT_SECONDS = 30
 
 
 def frame_painter(redraw, quit_loop):
@@ -18,7 +20,8 @@ def frame_painter(redraw, quit_loop):
     stream = Stream()
     transition = FaceTransition()
     receiver = None
-    last_live = None
+    last_status = None
+    wait_until = time.monotonic() + WAIT_SECONDS
     timer = 0
     power_retry_ms = 250
     rotation = os.environ.get("EX30_ROTATION", "0")
@@ -59,27 +62,40 @@ def frame_painter(redraw, quit_loop):
         return False
 
     def paint(ctx, width, height, present=None):
-        nonlocal last_live, timer
+        nonlocal last_status, wait_until, timer
         start = time.monotonic()
-        if not stream.live:
+        if stream.live:
+            message = ""
+            status = "Live dashboard drawn"
+            # The car normally disconnects when locked. Skip the spinner in Park.
+            wait_until = start + WAIT_SECONDS if out_of_park_or_moving(stream.fields) else 0
+        else:
             transition.progress(None)
-        message = receiver.waiting if receiver else WAITING_FOR_CAR
+            message = receiver.waiting if receiver else WAITING_FOR_CAR
+            status = "Connection screen drawn"
+        sleeping = message == WAITING_FOR_CAR and start >= wait_until
         ctx.save()
         if rotation != "0":
             ctx.translate(*{"90": (width, 0), "180": (width, height), "270": (0, height)}[rotation])
             ctx.rotate(math.radians(int(rotation)))
             if rotation in ("90", "270"):
                 width, height = height, width
-        animating = draw(ctx, width, height, stream.fields, dark=stream.dark,
-                         message="" if stream.live else message, transition=transition if stream.live else None)
+        if sleeping:
+            status = "Display asleep"
+            ctx.set_source_rgb(0, 0, 0)
+            ctx.paint()
+            animating = False
+        else:
+            animating = draw(ctx, width, height, stream.fields, dark=stream.dark,
+                             message=message, transition=transition if stream.live else None)
         ctx.restore()
         if present:
-            present()
-        if last_live != stream.live:
-            print("Live dashboard drawn" if stream.live else "Connection screen drawn", flush=True)
-            if last_live is None:
+            present(not sleeping)
+        if status != last_status:
+            print(status, flush=True)
+            if last_status is None:
                 GLib.idle_add(start_bluetooth)
-            last_live = stream.live
+            last_status = status
         if timer:
             GLib.source_remove(timer)
             timer = 0

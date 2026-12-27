@@ -1,6 +1,7 @@
 package com.ex30companion
 
 import android.car.VehicleGear
+import android.car.VehicleIgnitionState
 import android.car.VehiclePropertyIds
 import android.car.hardware.property.EvChargeState
 import android.content.BroadcastReceiver
@@ -10,18 +11,27 @@ import android.content.IntentFilter
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private const val WALKING_PACE_MPS = 5f / 3.6f
+private const val UNPLUG_GRACE_MS = 10_000L
 
 class DisplaySample(
     val values: Map<Int, Any> = emptyMap(),
     val startCue: String? = null,
     private val beforeDrive: Boolean = true
 ) {
+    val pluggedIn = values[VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED] as? Boolean
+        ?: when (values[VehiclePropertyIds.EV_CHARGE_STATE]) {
+            EvChargeState.STATE_CHARGING, EvChargeState.STATE_FULLY_CHARGED, EvChargeState.STATE_ERROR -> true
+            else -> false
+        }
+
     fun next(values: Map<Int, Any>, resting: Boolean): DisplaySample {
         val gear = values[VehiclePropertyIds.GEAR_SELECTION] as? Int
         val speed = (values[VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY] as? Number)?.toFloat()
@@ -40,39 +50,48 @@ class DisplaySample(
 }
 
 /** Retail EX30 changes to ACC after locking. Plugged-in cars can keep showing charge. */
-class ParkedModeMonitor(private val context: Context, scope: CoroutineScope) {
+class ParkedModeMonitor(private val scope: CoroutineScope) {
     private val parked = MutableStateFlow(false)
+    private var pendingPark: Job? = null
     val state = parked.asStateFlow()
     @Volatile var sample = DisplaySample()
         private set
-    private var screenOn = context.getSystemService(PowerManager::class.java).isInteractive
 
-    private val screen = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            screenOn = intent.action == Intent.ACTION_SCREEN_ON
-            update(VehicleStateRepository.state.value)
+    fun start(context: Context) = scope.launch {
+        var screenOn = context.getSystemService(PowerManager::class.java).isInteractive
+        val screen = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                screenOn = intent.action == Intent.ACTION_SCREEN_ON
+                update(VehicleStateRepository.state.value, screenOn)
+            }
         }
-    }
-
-    init {
         ContextCompat.registerReceiver(context, screen, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
-        scope.launch { VehicleStateRepository.state.collect(::update) }
+        try {
+            VehicleStateRepository.state.collect { update(it, screenOn) }
+        } finally {
+            context.unregisterReceiver(screen)
+        }
     }
 
-    private fun update(values: Map<Int, Any>) {
+    internal fun update(values: Map<Int, Any>, screenOn: Boolean) {
         val ignition = values[VehiclePropertyIds.IGNITION_STATE] as? Int
-        val connected = values[VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED] as? Boolean
-            ?: when (values[VehiclePropertyIds.EV_CHARGE_STATE]) {
-                EvChargeState.STATE_CHARGING, EvChargeState.STATE_FULLY_CHARGED, EvChargeState.STATE_ERROR -> true
-                else -> false
-            }
-        val resting = !screenOn || ignition in 1..3
+        val resting = !screenOn || ignition in VehicleIgnitionState.LOCK..VehicleIgnitionState.ACC
+        val wasPluggedIn = sample.pluggedIn
         sample = sample.next(values, resting)
-        parked.value = !connected && resting
+        when {
+            !resting || sample.pluggedIn -> {
+                pendingPark?.cancel()
+                parked.value = false
+            }
+            // Unplug can arrive before the ignition and screen wake events.
+            wasPluggedIn -> pendingPark = scope.launch {
+                delay(UNPLUG_GRACE_MS)
+                parked.value = true
+            }
+            pendingPark?.isActive != true -> parked.value = true
+        }
     }
-
-    fun release() = context.unregisterReceiver(screen)
 }

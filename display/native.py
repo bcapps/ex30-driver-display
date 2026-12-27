@@ -51,25 +51,36 @@ class Screen:
                                                           self.width, self.height, stride)
         self.maps = [buffer.map(0).cast("B") for buffer in self.buffers]
         self.next = 0
-        self.started = False
+        self.active = False
 
-    def present(self):
+    def present(self, active):
+        if not active:
+            if not self.active:
+                return
+            request = pykms.AtomicReq(self.card)
+            request.add(self.crtc, "ACTIVE", 0)
+            result = request.commit_sync(allow_modeset=True)
+            if not result:
+                self.active = False
+                return
+            print(f"HDMI standby failed ({result}). Showing black.", flush=True)
+
         self.surface.flush()
         self.maps[self.next][:] = self.pixels
         fb = self.buffers[self.next]
         request = pykms.AtomicReq(self.card)
-        if self.started:
+        if self.active:
             request.add(self.plane, "FB_ID", fb.id)
         else:
             request.add_connector(self.connector, self.crtc)
             request.add_crtc(self.crtc, self.mode)
             request.add_plane(self.plane, fb, self.crtc)
-        result = request.commit_sync(allow_modeset=not self.started)
+        result = request.commit_sync(allow_modeset=not self.active)
         if result:
             raise RuntimeError(f"KMS display commit failed ({result})")
-        if not self.started:
+        if not self.active:
             print(f"Native HDMI active at {self.width}x{self.height}", flush=True)
-        self.started = True
+        self.active = True
         self.next ^= 1
 
 
