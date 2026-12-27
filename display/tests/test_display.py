@@ -11,9 +11,9 @@ def canvas():
     return cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 960, 240))
 
 
-def labels(fields):
+def labels(fields, transition=None):
     with patch("cluster.paint_text", wraps=cluster.paint_text) as text:
-        cluster.draw(canvas(), 960, 240, fields)
+        cluster.draw(canvas(), 960, 240, fields, transition=transition)
     return [call.args[1] for call in text.call_args_list]
 
 
@@ -95,7 +95,7 @@ class InstrumentTests(unittest.TestCase):
     def test_independent_units_and_reverse_speed(self):
         self.assertEqual(labels({"speed_display_aaos": -26.8224, "speed_unit": "mph",
                                  "range_m_aaos": 160934.4, "distance_unit": "km"}),
-                         ["60", "mph", "161", "km"])
+                         ["60", "mph", "160", "km"])
         self.assertEqual(labels({"range_m_aaos": 160934.4, "distance_unit": "mi"}), ["–", "100", "mi"])
 
     def test_ready_left_of_speed_only_during_a_reported_departure(self):
@@ -352,24 +352,61 @@ class InstrumentTests(unittest.TestCase):
                 self.assertEqual(layout.get_unknown_glyphs_count(), 0)
                 self.assertEqual(len({cluster.text_width(digit, 216, weight) for digit in "0123456789"}), 1)
 
+    def test_charging_uses_whole_charge_and_range_and_ex30_minutes(self):
+        fields = {"charge_state": "charging", "soc_aaos": 28_000, "usable_capacity_wh": 64_000,
+                  "range_m_aaos": 172_000, "distance_unit": "mi", "battery_power_mw": 1_200_000,
+                  "charge_target_pct": 60, "charge_minutes_remaining": 508}
+        self.assertEqual(labels(fields), ["43", "%", "Range", "106 mi", "Charging", "Done in", "8 h 28 min",
+                                          "Power", "1 kW", "60", "%"])
+        self.assertEqual(cluster.battery_percent(fields), 43.75)
+        self.assertEqual(labels(dict(fields, gear_selected="D"))[:5], ["–", "106", "mi", "43", "%"])
+        fields.update(soc_aaos=38_887.2, usable_capacity_wh=64_812, range_m_aaos=172_199.808)
+        self.assertEqual(labels(fields)[:4], ["60", "%", "Range", "107 mi"])
+
     def test_charging_uses_only_available_readings(self):
         fields = {"charge_state": "charging", "soc_aaos": 32_000, "usable_capacity_wh": 50_000,
                   "range_m_aaos": 160934.4, "distance_unit": "mi", "battery_power_mw": 7_200_000,
-                  "charge_target_pct": 90, "charge_seconds_remaining": 4450}
-        self.assertEqual(labels(fields), ["64%", "Range", "100 mi", "Charging", "Done in", "1 h 15 min",
-                                          "Power", "7.2 kW", "90", "%"])
+                  "charge_target_pct": 90, "charge_minutes_remaining": 75}
+        self.assertEqual(labels(fields), ["64", "%", "Range", "100 mi", "Charging", "Done in", "1 h 15 min",
+                                          "Power", "7 kW", "90", "%"])
         self.assertEqual(labels({"charge_state": "charging", "battery_power_mw": -1_000_000,
-                                 "charge_target_pct": 150, "charge_seconds_remaining": 0}), ["–", "Charging"])
-        self.assertEqual(list(cluster.charging_details({"charge_seconds_remaining": 3600})), [("Done in", "1 h")])
-        self.assertEqual(list(cluster.charging_details({"charge_seconds_remaining": 1})), [("Done in", "1 min")])
+                                 "charge_target_pct": 150, "charge_minutes_remaining": 0}), ["–", "Charging"])
+        for minutes, expected in ((1, "1 min"), (60, "1 h"), (126, "2 h 6 min")):
+            self.assertEqual(labels({"charge_state": "charging", "charge_minutes_remaining": minutes})[-2:],
+                             ["Done in", expected])
+        for invalid in (-1, True, 0.5, "60"):
+            self.assertNotIn("Done in", labels({"charge_state": "charging", "charge_minutes_remaining": invalid}))
+
+    @patch("cluster.time.monotonic")
+    def test_charge_power_ignores_noise_and_spikes_but_follows_sustained_changes(self, clock):
+        transition = cluster.FaceTransition()
+        fields = {"charge_state": "charging"}
+
+        def frame(now, mw):
+            clock.return_value = now
+            return labels(dict(fields, battery_power_mw=mw), transition)
+
+        frame(0, 1_200_000)
+        for now, power in ((1, 1_500_000), (2, 1_200_000), (9, 1_500_000), (10, 7_000_000),
+                           (11, 1_400_000), (12, 5_100_000), (14.9, 4_900_000)):
+            self.assertEqual(frame(now, power)[-2:], ["Power", "1 kW"])
+        self.assertEqual(frame(15, 4_900_000)[-1], "5 kW")
+        self.assertNotIn("Power", frame(16, None))
+        self.assertEqual(frame(17, 300_000)[-1], "<1 kW")
+        transition.progress(None)
+        frame(20, 11_000_000)
+        self.assertEqual(frame(21, 11_000_000)[-1], "11 kW")
+        labels(dict(fields, charge_port_connected=False), transition)
+        frame(22, 2_000_000)
+        self.assertEqual(frame(23, 2_000_000)[-1], "2 kW")
 
     def test_parked_charge_labels(self):
         fields = dict(charge_port_connected=True, charge_target_pct=80, soc_aaos=80, usable_capacity_wh=100,
-                      charge_seconds_remaining=70, battery_power_mw=7_000_000)
+                      charge_minutes_remaining=70, battery_power_mw=7_000_000)
         for state, titles in (("idle", ["Waiting"]), ("full", ["Done"]),
                               ("fault", ["Charging fault", "Charging interrupted"])):
             sample = dict(fields, charge_state=state)
-            self.assertEqual(labels(sample), ["80%", *titles, "80", "%"])
+            self.assertEqual(labels(sample), ["80", "%", *titles, "80", "%"])
         self.assertEqual(labels({"charge_port_connected": True}), ["–", "Plugged in"])
         self.assertEqual(labels({"charge_state": "fault"}), ["–", "Charging fault", "Charging interrupted"])
 
@@ -439,7 +476,7 @@ class InstrumentTests(unittest.TestCase):
             ctx = canvas()
             fields = {"charge_state": "charging", "soc_aaos": charge, "usable_capacity_wh": 100,
                       "range_m_aaos": 384_000, "battery_power_mw": 22_000_000,
-                      "charge_seconds_remaining": 4500, "charge_target_pct": limit}
+                      "charge_minutes_remaining": 75, "charge_target_pct": limit}
             cluster.draw(ctx, 960, 240, fields)
             surface = ctx.get_target()
             surface.flush()
@@ -472,10 +509,11 @@ class InstrumentTests(unittest.TestCase):
                     self.assertTrue(ink(12, 100, 350, 395))
                     continue
 
-                # Both the digit and the percent sign use the full 108-pixel ink height.
-                for left, right in ((208, 306), (307, 460)):
-                    rows = [y for _, y in ink(left, right, 100, 250)]
-                    self.assertAlmostEqual(max(rows) - min(rows) + 1, 108, delta=2)
+                digit = [y for _, y in ink(208, 306, 100, 250)]
+                sign = [y for _, y in ink(307, 460, 100, 250)]
+                self.assertAlmostEqual(max(digit) - min(digit) + 1, 108, delta=2)
+                self.assertAlmostEqual(max(sign) - min(sign) + 1, 78, delta=2)
+                self.assertAlmostEqual(max(digit), max(sign), delta=1)
                 self.assertFalse(ink(marker + 4, marker + 100, 350, 395))
                 xs, ys = zip(*ink(marker - 112, marker - 4, 350, 395))
                 self.assertLessEqual(max(xs), marker - 10)

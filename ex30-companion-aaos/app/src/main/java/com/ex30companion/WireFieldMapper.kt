@@ -59,7 +59,8 @@ object WireFieldMapper {
                 else -> null
             }
             VehiclePropertyIds.EV_CHARGE_PERCENT_LIMIT -> Wire("charge_target_pct", (raw as Number).toFloat())
-            VehiclePropertyIds.EV_CHARGE_TIME_REMAINING -> Wire("charge_seconds_remaining", (raw as Number).toInt())
+            // The EX30 reports whole minutes despite the Android property's documented unit.
+            VehiclePropertyIds.EV_CHARGE_TIME_REMAINING -> Wire("charge_minutes_remaining", raw as Int)
             VehiclePropertyIds.NIGHT_MODE ->
                 Wire("night_mode", raw as Boolean)
             VehiclePropertyIds.INFO_EV_BATTERY_CAPACITY ->

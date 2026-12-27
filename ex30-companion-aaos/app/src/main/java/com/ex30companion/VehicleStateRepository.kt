@@ -38,8 +38,8 @@ class VehicleStateRepository {
         val lostSignal = value == null && old[id] != null &&
             (id == EV_CHARGE_PORT_CONNECTED || (port == null && id == EV_CHARGE_STATE))
         val inactive = port == false || (port == null && chargeState != null && chargeState != STATE_CHARGING)
-        val seconds = next[EV_CHARGE_TIME_REMAINING]
-        val values = if (seconds != null && seconds != 0 && (seconds !is Int || seconds < 0 || inactive || lostSignal)) {
+        val minutes = next[EV_CHARGE_TIME_REMAINING]
+        val values = if (minutes != null && minutes != 0 && (minutes !is Int || minutes < 0 || inactive || lostSignal)) {
             next - EV_CHARGE_TIME_REMAINING
         } else next
         sample = sample.next(values)

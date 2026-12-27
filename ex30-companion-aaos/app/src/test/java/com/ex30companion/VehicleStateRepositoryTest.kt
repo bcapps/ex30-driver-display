@@ -67,19 +67,20 @@ class VehicleStateRepositoryTest {
 
     @Test fun unplugClearsTheEstimateAndIgnoresLateUpdates() {
         repository.update(EV_CHARGE_PORT_CONNECTED, true)
-        repository.update(EV_CHARGE_TIME_REMAINING, 3600)
+        repository.update(EV_CHARGE_TIME_REMAINING, 508)
         repository.update(EV_CHARGE_PERCENT_LIMIT, 80f)
-        assertEquals(3600, remaining)
+        assertEquals(WireFieldMapper.Wire("charge_minutes_remaining", 508),
+            WireFieldMapper.map(EV_CHARGE_TIME_REMAINING, remaining))
 
         repository.update(EV_CHARGE_PORT_CONNECTED, false)
         assertNull(remaining)
-        repository.update(EV_CHARGE_TIME_REMAINING, 3500)
+        repository.update(EV_CHARGE_TIME_REMAINING, 507)
         repository.update(EV_CHARGE_PORT_CONNECTED, true)
         assertNull(remaining)
         assertEquals(80f, repository.sample.values[EV_CHARGE_PERCENT_LIMIT])
 
-        repository.update(EV_CHARGE_TIME_REMAINING, 1200)
-        assertEquals(1200, remaining)
+        repository.update(EV_CHARGE_TIME_REMAINING, 75)
+        assertEquals(75, remaining)
     }
 
     @Test fun anEarlyEstimateSurvivesInitialDiscoveryAndClearsWhenThePortReadingIsLost() {

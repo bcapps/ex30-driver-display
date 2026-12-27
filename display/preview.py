@@ -18,7 +18,7 @@ CHARGING_EXAMPLE = {
     "gear_selected": "P", "speed_display_aaos": 0, "parking_brake": True,
     "soc_aaos": 96000, "usable_capacity_wh": 150000,
     "range_m_aaos": 384000, "distance_unit": "km", "battery_power_mw": 22_000_000,
-    "charge_seconds_remaining": 4500, "charge_target_pct": 90,
+    "charge_minutes_remaining": 75, "charge_target_pct": 90,
 }
 
 
