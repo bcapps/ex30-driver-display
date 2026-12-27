@@ -41,7 +41,7 @@
     <string name="broadcast_failed">The car could not broadcast the re-pair request. Try again.</string>
     <string name="no_repair_display">No paired Pi found. Power it on and try again. For a new display, use Find display.</string>
     <string name="repair_failed">Could not reach the display. Check that it is on and try again.</string>
-    <string name="repair_busy">Wait until the Pi shows Waiting for car. If a code is locked, try again in two minutes.</string>
+    <string name="repair_busy">Too many incorrect codes. Try again in two minutes.</string>
     <string name="wrong_code">That code was incorrect or expired. Enter the six digits now shown on the Pi.</string>
     <string name="repair_cancelled">Re-pairing cancelled.</string>
     <string name="forget_first">In the car’s Bluetooth settings, forget %1$s. Then return here to re-pair.</string>

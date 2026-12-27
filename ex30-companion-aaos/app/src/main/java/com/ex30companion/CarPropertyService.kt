@@ -55,17 +55,18 @@ class CarPropertyService(private val context: Context) {
         if (context.checkSelfPermission(PropertyCatalog.permissions.getValue(id)) != PackageManager.PERMISSION_GRANTED) return
         try {
             val config = mgr.getCarPropertyConfig(id) ?: return
-            when (config.changeMode) {
-                CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_STATIC -> publish(mgr.getProperty<Any>(id, 0))
-                CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS -> {
-                    val hz = when (id) {
-                        VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY -> 10f
-                        VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE -> 20f
-                        else -> 1f
-                    }.coerceIn(config.minSampleRate, config.maxSampleRate)
-                    mgr.registerCallback(observer, id, hz)
-                }
-                else -> mgr.registerCallback(observer, id, CarPropertyManager.SENSOR_RATE_ONCHANGE)
+            val rate = when (config.changeMode) {
+                CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_STATIC -> return publish(mgr.getProperty<Any>(id, 0))
+                CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS -> when (id) {
+                    VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY -> 10f
+                    VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE -> 20f
+                    else -> 1f
+                }.coerceIn(config.minSampleRate, config.maxSampleRate)
+                else -> CarPropertyManager.SENSOR_RATE_ONCHANGE
+            }
+            if (!mgr.registerCallback(observer, id, rate)) {
+                Log.d("CalmDisplay", "Subscription declined for property 0x${id.toString(16)}")
+                readings.update(id, null)
             }
         } catch (failure: RuntimeException) {
             Log.d("CalmDisplay", "Property 0x${id.toString(16)} unavailable", failure)
