@@ -17,6 +17,8 @@ FADE_OFFSET = 4
 # In the EX90 artwork, a 64% charge fills about 61% of the panel width.
 CHARGE_TRACK_WIDTH = WIDTH - 112
 DRIVING_ENERGY_X = 192
+# Novum range digits reach 61 px above this baseline and the battery row ends 57 px below it.
+DRIVING_BASELINE = HEIGHT // 2 + 2
 WELCOME_ENERGY_X = 1450
 GEAR_X = 1868
 # EX30 daylight palette and the darker EX90 instrument background.
@@ -426,10 +428,10 @@ def paint_welcome(ctx, fields, dark):
         x = WELCOME_ENERGY_X
         for token in f"{value:,}".split(",") + [unit]:
             x += paint_text(ctx, token, x, 361, 28, ink, weight=LIGHT) + 6
-    paint_energy(ctx, fields, dark, WELCOME_ENERGY_X)
+    paint_energy(ctx, fields, dark, WELCOME_ENERGY_X, 200)
 
 
-def paint_energy(ctx, fields, dark, left):
+def paint_energy(ctx, fields, dark, left, baseline):
     ink = NIGHT[1] if dark else DAY[1]
     distance = distance_reading(fields, "range_m_aaos")
     if distance:
@@ -438,18 +440,18 @@ def paint_energy(ctx, fields, dark, left):
         # Metres can take six digits in the same space as three miles or km digits.
         width = text_width(digits, 88)
         size = 88 * min(1, 200 / width)
-        advance = paint_text(ctx, digits, left, 200, size, ink)
-        paint_text(ctx, unit, left + advance + 5, 200, 33, ink, weight=LIGHT)
+        advance = paint_text(ctx, digits, left, baseline, size, ink)
+        paint_text(ctx, unit, left + advance + 5, baseline, 33, ink, weight=LIGHT)
 
     percent = battery_percent(fields)
     low = fields.get("battery_low")
     cold = cold_pack(fields)
     if percent is not None or low is True or cold:
-        battery(ctx, left + 4, 230, percent, battery_ink(percent, low, dark))
+        battery(ctx, left + 4, baseline + 30, percent, battery_ink(percent, low, dark))
         x = left + 69
-        x += paint_percent(ctx, percent, x, 257, 44, ink, LIGHT)
+        x += paint_percent(ctx, percent, x, baseline + 57, 44, ink, LIGHT)
         if cold:
-            snowflake(ctx, x + 26, 241, 16, ink)
+            snowflake(ctx, x + 26, baseline + 41, 16, ink)
 
 
 def paint_driving(ctx, fields, face_height, dark):
@@ -463,9 +465,9 @@ def paint_driving(ctx, fields, face_height, dark):
     else:
         paint_text(ctx, "–", 954, 291, 210, ink, align=0.5)
 
-    paint_energy(ctx, fields, dark, DRIVING_ENERGY_X)
+    paint_energy(ctx, fields, dark, DRIVING_ENERGY_X, DRIVING_BASELINE)
     if fields.get("start_cue") == "ready" and fields.get("gear_selected") in ("D", "R"):
-        paint_text(ctx, "READY", DRIVING_ENERGY_X, 302, 26, "#70bd85" if dark else "#208a44")
+        paint_text(ctx, "READY", 1360, DRIVING_BASELINE, 36, "#70bd85" if dark else "#208a44", align=0.5)
     power = number(fields, "battery_power_mw")
     if power is not None:
         power_meter(ctx, power, ink, track, regen)

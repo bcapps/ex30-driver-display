@@ -80,13 +80,15 @@ class InstrumentTests(unittest.TestCase):
                 pixels = memoryview(surface.get_data()).cast("I")
                 bg = pixels[0] & 255
 
-                def ink_rows(left, right, top=225, bottom=280):
+                def ink_rows(left, right, top=245, bottom=300):
                     return [y for y in range(top, bottom) if any(
                         abs((pixels[y * 1920 + x] & 255) - bg) > 30 for x in range(left, right))]
 
-                self.assertAlmostEqual(len(ink_rows(192, 242, 125, 215)), 63, delta=1)
+                distance = ink_rows(192, 242, 145, 240)
                 digit = ink_rows(261, 287)
                 sign = ink_rows(288, 322)
+                self.assertAlmostEqual((distance[0] + digit[-1] + 1) / 2, surface.get_height() / 2, delta=1)
+                self.assertAlmostEqual(len(distance), 63, delta=1)
                 self.assertAlmostEqual(len(digit), 31, delta=1)
                 self.assertAlmostEqual(len(sign) / len(digit), 0.72, delta=0.06)
                 self.assertAlmostEqual(digit[-1], sign[-1], delta=1)
@@ -98,7 +100,7 @@ class InstrumentTests(unittest.TestCase):
                          ["60", "mph", "160", "km"])
         self.assertEqual(labels({"range_m_aaos": 160934.4, "distance_unit": "mi"}), ["–", "100", "mi"])
 
-    def test_ready_left_of_speed_only_during_a_reported_departure(self):
+    def test_ready_right_of_speed_only_during_a_reported_departure(self):
         fields = {"speed_display_aaos": 0, "soc_aaos": 90, "usable_capacity_wh": 100, "range_m_aaos": 305000}
         for dark in (False, True):
             for gear in ("P", "N", "D", "R"):
@@ -110,10 +112,12 @@ class InstrumentTests(unittest.TestCase):
                         self.assertEqual("READY" in calls, expected)
                         if expected:
                             _, _, x, y, size, color = calls["READY"]
-                            self.assertEqual(x, calls["305"][2])
-                            self.assertGreater(y - size, calls["%"][3])
-                            self.assertEqual((y, size), (302, 26))
+                            half_width = cluster.text_width("READY", size) / 2
+                            self.assertGreater(x - half_width, cluster.WIDTH / 2)
+                            self.assertLess(x + half_width, cluster.WELCOME_ENERGY_X)
+                            self.assertEqual(y, calls["305"][3])
                             ready = next(call for call in text.call_args_list if call.args[1] == "READY")
+                            self.assertEqual(ready.kwargs["align"], 0.5)
                             self.assertFalse(ready.kwargs.get("weight"))
                             self.assertGreater(int(color[3:5], 16), max(int(color[1:3], 16), int(color[5:], 16)))
 
