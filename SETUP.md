@@ -1,6 +1,6 @@
 # Setup
 
-Android 0.1.5 uses the [snapshot format](ex30-companion-aaos/pi_bridge/protocol.md) introduced in 0.1.4. If the Pi already runs 0.1.4, update just the Android app and keep the existing Bluetooth pairing.
+The Android app sends [vehicle readings](ex30-companion-aaos/pi_bridge/protocol.md) to the Pi over Bluetooth Classic.
 
 ## Raspberry Pi
 

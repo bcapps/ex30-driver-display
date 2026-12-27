@@ -17,8 +17,6 @@ The Pi app loads Volvo Novum Regular, SemiLight and Medium directly from [displa
 
 ## Connect
 
-Android 0.1.5 uses the same Bluetooth snapshot format as 0.1.4. If the Pi runs 0.1.4, update just the car app and keep the existing pairing.
-
 1. Install the Pi display on a Raspberry Pi with Bluetooth Classic and an attached screen.
 2. Open **EX30 Driver Display** on the parked car and tap **Find display**. Grant the vehicle and Nearby devices permissions Android requests.
 3. Select the **EX30 Display** name shown on the Pi and approve Android’s pairing dialog. The Pi needs only its screen. Subsequent trips reuse the saved bond. On Raspberry Pi OS, the first connection also prepares the SD card for read-only operation starting at the next boot.
@@ -78,9 +76,9 @@ Day is on the left and night on the right. The examples show a warm battery at 1
 
 ## Verification
 
-For 0.1.4, two Android Automotive emulators exchanged snapshots over paired Bluetooth radios. Pausing vehicle updates cleared speed after three seconds while other readings and the connection stayed live. Turning the screen off with a simulated charge cable attached closed the link and stopped speed and power subscriptions. They resumed on wake. The Pi parser also replayed snapshots captured from that link. Battery use and sleep behavior still need a check on the car.
+Two Android Automotive emulators exchanged snapshots over paired Bluetooth radios. The Pi display code replayed a charging snapshot that arrived after the 30-second waiting screen timed out. It woke the display and selected the charging screen at 41% with the hardware interfaces mocked.
 
-Tested with Google’s Android 15 Automotive emulator and a separate ARM64 Linux VM running BlueZ and the Pi receiver. The two systems paired over virtual Bluetooth radios with Wi-Fi disabled. The display followed active charging and day/night changes. It also recovered after an Android reboot and a receiver restart, and cleared a frozen speed reading in about three seconds before reconnecting. The renderer tests cover wide and 16:9 screens. The 0.1.2 renderer and snapshot receiver passed their tests on a physical Pi with simulated readings. Live readings from a retail EX30 still need verification with this release. [Preview with 60 mph, 100 mi of range and 90% charge](docs/live-mph.png)
+Tested with Google’s Android 15 Automotive emulator and a separate ARM64 Linux VM running BlueZ and the Pi receiver. The two systems paired over virtual Bluetooth radios with Wi-Fi disabled. The display followed active charging and day/night changes. It also recovered after an Android reboot and a receiver restart, and cleared a frozen speed reading in about three seconds before reconnecting. The renderer tests cover wide and 16:9 screens. Battery use and sleep behavior still need a check on the car. [Preview with 60 mph, 100 mi of range and 90% charge](docs/live-mph.png)
 
 After the emulated car forgot its display, the Pi rejected an incorrect screen code. Entering the correct code and approving Android’s Bluetooth request restored the live instruments with a fresh Classic pairing. A separate Raspberry Pi OS test verified that recovery allows one writable boot and that a replacement key persisted across the next read-only boot.
 
