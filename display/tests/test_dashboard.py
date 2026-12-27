@@ -74,6 +74,55 @@ class FrameTests(unittest.TestCase):
 
     @patch("dashboard.time.monotonic", return_value=0)
     @patch("dashboard.GLib")
+    def test_startup_delays_text_but_immediately_follows_the_car_theme(self, glib, clock):
+        stream = dashboard.Stream()
+        ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 1280, 400))
+        with patch.object(dashboard, "Stream", return_value=stream):
+            paint = dashboard.frame_painter(Mock(), Mock())
+        with patch("cluster.paint_text") as text:
+            for clock.return_value in (0, dashboard.QUIET_SECONDS - 0.1):
+                paint(ctx, 1280, 400)
+                text.assert_not_called()
+                self.assertEqual(memoryview(ctx.get_target().get_data()).cast("I")[0] & 0xffffff, 0x10141b)
+            clock.return_value = dashboard.QUIET_SECONDS
+            paint(ctx, 1280, 400)
+            self.assertEqual(text.call_args.args[1], "Waiting for car")
+
+        stream.feed(b'{"speed_unit":"mph","distance_unit":"mi","night_mode":false,"speed_display_aaos":0}\n')
+        paint(ctx, 1280, 400)
+        self.assertEqual(memoryview(ctx.get_target().get_data()).cast("I")[0] & 0xffffff, 0xf0f0f0)
+
+    @patch("dashboard.time.monotonic", return_value=0)
+    @patch("dashboard.GLib")
+    def test_partial_snapshots_do_not_turn_a_driving_disconnect_into_park(self, glib, clock):
+        stream = dashboard.Stream()
+        present = Mock()
+        ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 1280, 400))
+        with patch.object(dashboard, "Stream", return_value=stream):
+            paint = dashboard.frame_painter(Mock(), Mock())
+        for driving in (b'"gear_selected":"D"', b'"gear_selected":"R"', b'"gear_selected":"N"',
+                        b'"gear_selected":"P","speed_display_aaos":2'):
+            # The final partial snapshot may arrive in the same socket read.
+            stream.feed(b'{"speed_unit":"mph","distance_unit":"mi",' + driving + b'}\n'
+                        b'{"speed_unit":"mph","distance_unit":"mi","battery_power_mw":500000}\n')
+            paint(ctx, 1280, 400, present)
+            stream.reset()
+            glib.timeout_add.reset_mock()
+            with patch("cluster.paint_text") as text:
+                paint(ctx, 1280, 400, present)
+            present.assert_called_with(True)
+            self.assertEqual([call.args[1] for call in text.call_args_list], ["–", "Reconnecting"])
+            self.assertEqual(glib.timeout_add.call_args.args[0], dashboard.WAIT_SECONDS * 1000)
+            clock.return_value += dashboard.WAIT_SECONDS
+            paint(ctx, 1280, 400, present)
+            present.assert_called_with(False)
+            stream.feed(b'{"speed_unit":"mph","distance_unit":"mi","gear_selected":"P"}\n')
+            stream.reset()
+            paint(ctx, 1280, 400, present)
+            present.assert_called_with(False)
+
+    @patch("dashboard.time.monotonic", return_value=0)
+    @patch("dashboard.GLib")
     def test_late_charging_snapshot_wakes_the_panel_after_the_spinner_times_out(self, glib, clock):
         stream = dashboard.Stream()
         present = Mock()

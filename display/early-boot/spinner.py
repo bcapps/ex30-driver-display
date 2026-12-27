@@ -16,7 +16,7 @@ def render(phase):
     ctx.translate(400, 0)
     ctx.rotate(math.pi / 2)
     cluster.time = SimpleNamespace(monotonic=lambda: phase * 1.4)
-    assert cluster.draw(ctx, 1280, 400, {}, dark=False, message=cluster.WAITING_FOR_CAR)
+    assert cluster.draw(ctx, 1280, 400, {}, dark=True, message=cluster.STARTING)
     screen.flush()
     return bytes(screen.get_data())
 

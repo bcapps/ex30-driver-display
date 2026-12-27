@@ -29,7 +29,7 @@ class InstrumentTests(unittest.TestCase):
                 surface = ctx.get_target()
                 surface.flush()
                 frames.append(bytes(surface.get_data()))
-            label_start = 120 * surface.get_stride()
+            label_start = 140 * surface.get_stride()
             self.assertNotEqual(frames[0][:label_start], frames[1][:label_start])
             self.assertEqual(frames[0][label_start:], frames[1][label_start:])
             self.assertFalse(cluster.draw(ctx, 960, 240, {"speed_display_aaos": 0}, dark=dark))
@@ -381,6 +381,21 @@ class InstrumentTests(unittest.TestCase):
         for invalid in (-1, True, 0.5, "60"):
             self.assertNotIn("Done in", labels({"charge_state": "charging", "charge_minutes_remaining": invalid}))
 
+    def test_charging_columns_stay_put_and_plug_uses_instrument_ink(self):
+        fields = dict(charge_state="charging", charge_port_connected=True, soc_aaos=49, usable_capacity_wh=100,
+                      range_m_aaos=195000, distance_unit="mi", battery_power_mw=3000000)
+        for dark in (True, False):
+            for minutes in (75, None):
+                ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 1280, 400))
+                with patch("cluster.charge_plug") as plug, patch("cluster.paint_text", wraps=cluster.paint_text) as text:
+                    cluster.draw(ctx, 1280, 400, dict(fields, charge_minutes_remaining=minutes), dark=dark)
+                plug.assert_called_once_with(ctx, (cluster.NIGHT if dark else cluster.DAY)[1])
+                positions = {call.args[1]: call.args[2:4] for call in text.call_args_list}
+                self.assertEqual(positions["121 mi"], (192, 343))
+                self.assertEqual(positions["3 kW"], (450, 343))
+                self.assertEqual(positions["Charging"], (1076, 214))
+                self.assertEqual(positions.get("Done in"), (1076, 282) if minutes else None)
+
     @patch("cluster.time.monotonic")
     def test_charge_power_ignores_noise_and_spikes_but_follows_sustained_changes(self, clock):
         transition = cluster.FaceTransition()
@@ -443,10 +458,10 @@ class InstrumentTests(unittest.TestCase):
 
     @patch("cluster.time.monotonic", lambda: 0)
     def test_solid_charging_band_and_limit_use_one_scale(self):
-        for width, height in ((1920, 480), (1920, 448), (1280, 720)):
-            face = min(height, width / 4)
-            top = round(height / 2 - 0.29 * face)
-            bottom = round(height / 2 + 0.32 * face)
+        for width, height in ((1920, 480), (1920, 448), (1280, 720), (1280, 400)):
+            scale = width / 1920
+            top = round(height / 2 - 154 * scale)
+            bottom = round(height / 2 + 177 * scale)
             for dark in (False, True):
                 for charge, limit in ((64, 90), (90, 90), (75, 50), (100, 100)):
                     with self.subTest(size=(width, height), dark=dark, charge=charge, limit=limit):
@@ -461,17 +476,18 @@ class InstrumentTests(unittest.TestCase):
                             return pixels[y * width + x] & 0xffffff
 
                         bg = pixel(0, 0)
-                        green = 0x2b7e49 if dark else 0x3aaa62
+                        green = 0x237d49 if dark else 0x55b97c
+                        track = 0x242931 if dark else 0xe4e7e6
                         end = int(1808 / 1920 * width * charge / 100)
                         marker = int(1808 / 1920 * width * limit / 100)
                         for y in (top + 2, bottom - 4):
                             self.assertEqual(pixel(0, y), green)
                             self.assertEqual(pixel(end - 5, y), green)
                         self.assertEqual(pixel(end - 1, top + 2), green)
-                        self.assertEqual(pixel(end + 1, top + 2), bg)
+                        self.assertEqual(pixel(end + 1, top + 2), track if charge < 100 else bg)
                         self.assertEqual(pixel(0, top - 2), bg)
                         self.assertEqual(pixel(0, bottom + 1), bg)
-                        self.assertEqual(pixel(marker, bottom - 4), 0xffffff if dark else 0x2e2e2e)
+                        self.assertEqual(pixel(marker, bottom - 4), 0xffffff if dark else 0x202926)
                         self.assertEqual(pixel(marker, bottom + 1), bg)
 
     @patch("cluster.time.monotonic", lambda: 0)
@@ -484,8 +500,8 @@ class InstrumentTests(unittest.TestCase):
             cluster.draw(ctx, 960, 240, fields)
             surface = ctx.get_target()
             surface.flush()
-            # At this size the limit marker starts on row 175.
-            return bytes(surface.get_data()[:175 * surface.get_stride()])
+            # At this size the limit marker starts on row 185.
+            return bytes(surface.get_data()[:185 * surface.get_stride()])
 
         for charge in (64, None):
             reference = above_marker(charge, 90)
@@ -509,19 +525,17 @@ class InstrumentTests(unittest.TestCase):
                     return [(x, y) for y in range(top, bottom) for x in range(left, right)
                             if pixels[y * 1920 + x] & 255 < 128]
 
-                if limit == 0:
-                    self.assertTrue(ink(12, 100, 350, 395))
-                    continue
-
-                digit = [y for _, y in ink(208, 306, 100, 250)]
-                sign = [y for _, y in ink(307, 460, 100, 250)]
-                self.assertAlmostEqual(max(digit) - min(digit) + 1, 108, delta=2)
-                self.assertAlmostEqual(max(sign) - min(sign) + 1, 78, delta=2)
+                digit = [y for _, y in ink(192, 305, 100, 265)]
+                sign = [y for _, y in ink(306, 460, 100, 265)]
+                self.assertAlmostEqual(max(digit) - min(digit) + 1, 129, delta=2)
+                self.assertAlmostEqual(max(sign) - min(sign) + 1, 93, delta=2)
                 self.assertAlmostEqual(max(digit), max(sign), delta=1)
-                self.assertFalse(ink(marker + 4, marker + 100, 350, 395))
-                xs, ys = zip(*ink(marker - 112, marker - 4, 350, 395))
-                self.assertLessEqual(max(xs), marker - 10)
-                self.assertAlmostEqual((min(ys) + max(ys)) / 2, 371.5, delta=2)
+                left = ink(max(0, marker - 112), marker - 4, 370, 417)
+                right = ink(marker + 6, marker + 112, 370, 417)
+                self.assertFalse(right if limit == 100 else left)
+                xs, ys = zip(*(left if limit == 100 else right))
+                self.assertGreaterEqual(min(abs(x - marker) for x in xs), 10)
+                self.assertAlmostEqual((min(ys) + max(ys)) / 2, 393, delta=2)
 
 
 class StreamTests(unittest.TestCase):
@@ -549,7 +563,7 @@ class StreamTests(unittest.TestCase):
         data = b"".join(json.dumps(f).encode() + b"\n" for f in frames)
         with patch("stream.time.monotonic", return_value=100):
             stream = Stream()
-            self.assertFalse(stream.dark)
+            self.assertTrue(stream.dark)
             for i in range(0, len(data), 7):
                 stream.feed(data[i:i + 7])
         self.assertTrue(stream.live)

@@ -82,7 +82,9 @@ systemctl status ex30-display
 journalctl -b -u ex30-display
 ```
 
-**Waiting for car** appears for up to 30 seconds at startup or after losing readings in D, R, N or while moving. A parked disconnect skips the spinner. Native HDMI enters standby and the Wayland fallback shows black. The Pi keeps listening while USB power is available. A new snapshot or a re-pair request wakes the screen.
+Startup begins with a small spinner on a dark screen. **Waiting for car** appears after six seconds if the display is still waiting for data. Pairing prompts appear immediately. The screen goes dark after 30 seconds without a snapshot.
+
+If the connection drops in D, R, N or while moving, a dash and **Reconnecting** stay on screen until data returns or 30 seconds have passed since the last snapshot. A parked disconnect puts the display to sleep immediately. Native HDMI enters standby and the Wayland fallback shows black. The Pi keeps listening while USB power is available. A new snapshot or a re-pair request wakes the screen.
 
 If the Pi goes dark while the EX30 shows charging progress, check the app’s status while parked. **Display asleep** means the app paused the link. **Waiting for display** means it is retrying. A green dot means Android wrote a snapshot, which does not confirm the Pi received it. The Pi can show charging without a speed reading.
 
@@ -113,7 +115,7 @@ To rebuild this optional reader on Raspberry Pi OS, extract `ex30-early-boot/ear
 sudo bash display/early-boot/build-reader.sh original-early.img /boot/firmware/initramfs8 early-hdmi.img
 ```
 
-When built on a Pi with the display app installed and a native 400×1280 RGB565 panel, the reader also includes the light “Waiting for car” animation. It runs at 90° rotation until the first dashboard frame, with a short timeout if the app fails. The normal dashboard still handles all live data. Rebuild the image to pick up changes to the waiting artwork.
+When built on a Pi with the display app installed and a native 400×1280 RGB565 panel, the reader also includes the dark startup spinner. It runs at 90° rotation until the first dashboard frame, with a short timeout if the app fails. The normal dashboard handles all live data. Rebuild the image to pick up changes to the spinner.
 
 The output replaces `ex30-early-boot/early.img` **inside a copy** of the packed boot image. Validate the copy with a one-time boot before selecting it for ordinary startup. First pairing, writable maintenance boots and pending re-pairing use the installed service startup. The standard installer also uses that service on fresh cards.
 

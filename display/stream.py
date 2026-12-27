@@ -5,10 +5,25 @@ import time
 MAX_LINE = 4096
 
 
+def parking_state(fields):
+    """Unknown gear and speed give no new evidence about parking."""
+    gear = fields.get("gear_selected")
+    if gear in ("D", "R", "N") or fields.get("speed_display_aaos") not in (None, 0):
+        return False
+    plugged = fields.get("charge_port_connected")
+    if gear == "P" or plugged is True:
+        return True
+    if plugged is not False and fields.get("charge_state") in ("charging", "full", "fault"):
+        return True
+    return None
+
+
 class Stream:
     def __init__(self):
-        self.dark = False
+        self.dark = True
+        self.parked = None
         self.reset()
+        self.last_frame = self.started
 
     def reset(self):
         self.buffer = bytearray()
@@ -39,6 +54,11 @@ class Stream:
                 print(f"First speed received after {(now - self.started) * 1000:.0f} ms", flush=True)
                 self.awaiting_speed = False
             self.fields = fields
+            # Track every snapshot, even when several arrive before the next paint.
+            parked = parking_state(fields)
+            if parked is not None:
+                self.parked = parked
+            self.last_frame = now
             if type(fields.get("night_mode")) is bool:
                 self.dark = fields["night_mode"]
             self.live = True

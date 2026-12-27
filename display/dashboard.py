@@ -9,10 +9,11 @@ from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 
 from bluez import AdapterNotReady, Receiver
-from cluster import FaceTransition, WAITING_FOR_CAR, draw, out_of_park_or_moving
+from cluster import FaceTransition, RECONNECTING, STARTING, WAITING_FOR_CAR, draw
 from stream import Stream
 
 WAIT_SECONDS = 30
+QUIET_SECONDS = 6
 
 
 def frame_painter(redraw, quit_loop):
@@ -21,7 +22,6 @@ def frame_painter(redraw, quit_loop):
     transition = FaceTransition()
     receiver = None
     last_status = None
-    wait_until = time.monotonic() + WAIT_SECONDS
     timer = 0
     power_retry_ms = 250
     rotation = os.environ.get("EX30_ROTATION", "0")
@@ -62,18 +62,23 @@ def frame_painter(redraw, quit_loop):
         return False
 
     def paint(ctx, width, height, present=None):
-        nonlocal last_status, wait_until, timer
+        nonlocal last_status, timer
         start = time.monotonic()
+        elapsed = start - stream.last_frame
+        sleeping = False
         if stream.live:
             message = ""
             status = "Live dashboard drawn"
-            # The car normally disconnects when locked. Skip the spinner in Park.
-            wait_until = start + WAIT_SECONDS if out_of_park_or_moving(stream.fields) else 0
         else:
             transition.progress(None)
             message = receiver.waiting if receiver else WAITING_FOR_CAR
             status = "Connection screen drawn"
-        sleeping = message == WAITING_FOR_CAR and start >= wait_until
+            if message == WAITING_FOR_CAR:
+                sleeping = stream.parked is True or elapsed >= WAIT_SECONDS
+                if stream.parked is False:
+                    message = RECONNECTING
+                elif elapsed < QUIET_SECONDS:
+                    message = STARTING
         ctx.save()
         if rotation != "0":
             ctx.translate(*{"90": (width, 0), "180": (width, height), "270": (0, height)}[rotation])
@@ -103,5 +108,8 @@ def frame_painter(redraw, quit_loop):
             interval = (16 if stream.live else 33) if animating else 125
             delay = max(1, interval - int(1000 * (time.monotonic() - start)))
             timer = GLib.timeout_add(delay, refresh)
+        elif message == RECONNECTING and not sleeping:
+            # The reconnect screen is static. Only wake to put the panel in standby.
+            timer = GLib.timeout_add(math.ceil((WAIT_SECONDS - elapsed) * 1000), refresh)
 
     return paint
