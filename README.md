@@ -20,7 +20,6 @@ The app reconnects when the center screen wakes. It closes the connection and st
 | --- | --- |
 | [Welcome](docs/welcome-night.png) | The first stationary Park reading after wake shows the greeting, range, battery and optional odometer. [READY](docs/ready-night.png) appears briefly on the first shift into Drive or Reverse. The app infers this cue from gear and speed. |
 | [Driving](docs/calm-day.png) | Speed follows the car’s display speed and unit. Range uses the car’s separate distance unit. The selected gear and parking brake appear independently. Turn arrows follow the lamp signals when available. |
-| [One Pedal Drive](docs/one-pedal-drive.gif) | A brief panel shows Off, Low or High when the car reports a change. The EX30’s braking signal can disagree with the setting on the center display. [Check the readings in Park](ex30-companion-aaos/docs/properties.md#parked-diagnostics). |
 | [This drive](docs/this-drive.gif) | After at least 100 m, returning to Park brings up distance, elapsed time and, when available, efficiency in mi/kWh or kWh/100 km. The card stays until you shift, plug in or the display sleeps. |
 | [Battery](docs/battery-temperature-states.png) | Range and charge round down. The battery icon changes at 15%, 10% and 5%. A snowflake indicates a battery pack below 0°C. |
 | [Power](docs/driving-states.png) | The vertical bar uses signed battery power to show energy use and regeneration. Its scale is fixed. The car’s available power and braking limits are separate measurements. |

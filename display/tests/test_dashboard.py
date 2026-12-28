@@ -14,35 +14,6 @@ except ModuleNotFoundError as error:
 
 @unittest.skipIf(dashboard is None, "The Pi frontend uses Linux D-Bus and GLib")
 class FrameTests(unittest.TestCase):
-    @patch("dashboard.time.monotonic", return_value=0)
-    @patch("dashboard.GLib")
-    def test_opd_animates_only_during_entry_and_exit(self, glib, clock):
-        stream = dashboard.Stream()
-        ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 960, 240))
-        with patch.object(dashboard, "Stream", return_value=stream):
-            paint = dashboard.frame_painter(Mock(), Mock())
-        stream.feed(b'{"speed_unit":"mph","distance_unit":"mi","one_pedal_drive":"off"}\n')
-        stream.feed(b'{"speed_unit":"mph","distance_unit":"mi","one_pedal_drive":"high","gear_selected":"D",'
-                    b'"start_cue":"ready","speed_display_aaos":0}\n')
-
-        def frame(age):
-            clock.return_value = age
-            glib.timeout_add.reset_mock()
-            with patch("cluster.paint_text", wraps=cluster.paint_text) as text:
-                paint(ctx, 960, 240)
-            return [call.args[1] for call in text.call_args_list]
-
-        for age in (0.1, 1, 2.3):
-            result = frame(age)
-            self.assertIn("One Pedal Drive", result)
-            self.assertIn("High", result)
-            self.assertNotIn("READY", result)
-            self.assertIn("mph", result)
-            delay = glib.timeout_add.call_args.args[0]
-            self.assertAlmostEqual(delay, 1200 if age == 1 else 16, delta=1)
-        self.assertIn("READY", frame(2.5))
-        glib.timeout_add.assert_not_called()
-
     def test_panel_rotation_sets_logical_size_and_maps_the_corners(self):
         cases = (
             ("0", (400, 1280), (0, 0), (400, 1280)),

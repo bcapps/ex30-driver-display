@@ -16,7 +16,6 @@ from gi.repository import Pango, PangoCairo
 
 WIDTH, HEIGHT = 1920, 448
 FADE_OFFSET = 4
-OPD_ENTER, OPD_HOLD, OPD_EXIT = 0.18, 2.2, 0.22
 TRIP_HANDOFF = 0.4
 # In the EX90 artwork, a 64% charge fills about 61% of the panel width.
 CHARGE_TRACK_WIDTH = WIDTH - 112
@@ -461,8 +460,9 @@ def paint_energy(ctx, fields, dark, left, baseline):
             snowflake(ctx, x + 26, baseline + 41, 16, ink)
 
 
-def paint_panel(ctx, center, width, height, dark, night_color):
-    x, y = center - width / 2, (HEIGHT - height) / 2
+def paint_trip_panel(ctx, height, dark):
+    width = 552
+    x, y = 954 - width / 2, (HEIGHT - height) / 2
 
     def rounded_rect(x, y, w, h, r):
         ctx.new_sub_path()
@@ -475,14 +475,8 @@ def paint_panel(ctx, center, width, height, dark, night_color):
     for d in range(14, 0, -1):
         set_color(ctx, "#030a16", (0.035 if dark else 0.012) * (1 - d / 15))
         rounded_rect(x - d, y + 6 - d, width + 2 * d, height + 2 * d, 25 + d)
-    set_color(ctx, night_color if dark else "#ffffff")
+    set_color(ctx, "#242a33" if dark else "#ffffff")
     rounded_rect(x, y, width, height, 25)
-
-
-def paint_opd(ctx, level, dark):
-    paint_panel(ctx, 1410, 406, 212, dark, "#2a303a")
-    paint_text(ctx, "One Pedal Drive", 1410, 198, 39, "#c4ccd7" if dark else "#666b72", align=0.5)
-    paint_text(ctx, level.capitalize(), 1410, 282, 83, NIGHT[1] if dark else DAY[1], align=0.5)
 
 
 def trip_rows(fields):
@@ -506,7 +500,7 @@ def paint_trip(ctx, fields, dark):
     ink = "#d1d9e3" if dark else "#596470"
     left, right = 721, 1187
     offset = (3 - len(rows)) * 34
-    paint_panel(ctx, 954, 552, 352 - 2 * offset, dark, "#242a33")
+    paint_trip_panel(ctx, 352 - 2 * offset, dark)
     paint_text(ctx, "This drive", 954, 119 + offset, 43, "#e0e6ed" if dark else "#464f59", align=0.5)
     set_color(ctx, "#414852" if dark else "#dee2e5")
     ctx.rectangle(left, 150 + offset, right - left, 1.7)
@@ -586,18 +580,7 @@ def fade(ctx, opacity, painter, *args, offset=FADE_OFFSET):
         ctx.restore()
 
 
-def paint_driving_cue(ctx, fields, dark, opd_age):
-    if opd_age is not None and opd_age < OPD_HOLD + OPD_EXIT:
-        entering = opd_age < OPD_HOLD
-        opacity = opd_age / OPD_ENTER if entering else 1 - (opd_age - OPD_HOLD) / OPD_EXIT
-        fade(ctx, opacity, paint_opd, fields["one_pedal_drive"], dark, offset=16 if entering else -12)
-        return opd_age < OPD_ENTER or not entering
-    if fields.get("start_cue") == "ready" and fields.get("gear_selected") in ("D", "R"):
-        paint_text(ctx, "READY", 1360, DRIVING_BASELINE, 36, "#70bd85" if dark else "#208a44", align=0.5)
-    return False
-
-
-def draw(ctx, width, height, fields, *, dark=False, message="", transition=None, opd_age=None):
+def draw(ctx, width, height, fields, *, dark=False, message="", transition=None):
     bg, ink, secondary, track, brake, green = NIGHT if dark else DAY
     mode = display_mode(fields)
     progress = transition.progress(mode) if transition else 1
@@ -634,7 +617,6 @@ def draw(ctx, width, height, fields, *, dark=False, message="", transition=None,
     trip = transition.trip_progress(fields, progress) if transition else int(mode == "trip")
     instruments = 1 - trip / TRIP_HANDOFF
     card = (trip - TRIP_HANDOFF) / (1 - TRIP_HANDOFF)
-    animating = progress < 1
     if mode == "welcome":
         fade(ctx, min(progress, instruments), paint_welcome, fields, dark)
     elif mode in CHARGE_TITLES:
@@ -645,8 +627,8 @@ def draw(ctx, width, height, fields, *, dark=False, message="", transition=None,
     else:
         fade(ctx, instruments, paint_driving, fields, min(height / scale, WIDTH / 4), dark, offset=-10)
         paint_energy(ctx, fields, dark, DRIVING_ENERGY_X, DRIVING_BASELINE)
-        if mode == "driving" and not trip:
-            animating |= paint_driving_cue(ctx, fields, dark, opd_age)
+        if not trip and fields.get("start_cue") == "ready" and fields.get("gear_selected") in ("D", "R"):
+            paint_text(ctx, "READY", 1360, DRIVING_BASELINE, 36, "#70bd85" if dark else "#208a44", align=0.5)
         if progress < 1 and transition.previous == "welcome":
             ctx.push_group()
             set_color(ctx, bg)
@@ -665,4 +647,4 @@ def draw(ctx, width, height, fields, *, dark=False, message="", transition=None,
     if message:
         paint_text(ctx, message, 960, 404, 30, secondary, align=0.5)
     ctx.restore()
-    return animating
+    return progress < 1

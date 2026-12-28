@@ -2,8 +2,6 @@ package com.ex30companion
 
 import android.car.Car
 import android.car.Car.PERMISSION_CAR_DRIVING_STATE_3P
-import android.car.VehiclePropertyIds.EV_BRAKE_REGENERATION_LEVEL
-import android.car.VehiclePropertyIds.EV_REGENERATIVE_BRAKING_STATE
 import android.car.VehiclePropertyIds.VEHICLE_DRIVING_AUTOMATION_CURRENT_LEVEL
 import android.car.hardware.property.CarPropertyManager
 import android.content.pm.PackageManager
@@ -11,7 +9,6 @@ import android.content.pm.PermissionInfo
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.widget.LinearLayout
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -114,9 +111,7 @@ class VehicleSignalsActivity : AppCompatActivity() {
                 val current = if (access == DrivingAccess.GRANTED && VEHICLE_DRIVING_AUTOMATION_CURRENT_LEVEL in ids) {
                     manager.currentLevel()
                 } else null
-                val pedal = ids.filter { it == EV_BRAKE_REGENERATION_LEVEL || it == EV_REGENERATIVE_BRAKING_STATE }
-                    .joinToString("/") { id -> pedalSnapshot(id, manager.readPedal(id), SystemClock.elapsedRealtimeNanos()) }
-                SignalReport(ids, access, current, seen, pedal.ifEmpty { "-" })
+                SignalReport(ids, access, current, seen)
             } finally {
                 car.disconnect()
             }

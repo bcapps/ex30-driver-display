@@ -9,7 +9,7 @@ from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 
 from bluez import AdapterNotReady, Receiver
-from cluster import FaceTransition, OPD_HOLD, STARTING, WAITING_FOR_CAR, draw
+from cluster import FaceTransition, STARTING, WAITING_FOR_CAR, draw
 from stream import HOLD_SECONDS, Stream
 
 WAIT_SECONDS = 30
@@ -68,15 +68,10 @@ def frame_painter(redraw, quit_loop):
         start = time.monotonic()
         fields = stream.fields if stream.live else {}
         refresh_in = None
-        opd_age = None
         sleeping = False
         if stream.live:
             message = ""
             status = "Live dashboard drawn"
-            if stream.opd_changed_at is not None:
-                opd_age = start - stream.opd_changed_at
-                if opd_age < OPD_HOLD:
-                    refresh_in = OPD_HOLD - opd_age
         else:
             transition.progress(None)
             message = receiver.waiting if receiver else WAITING_FOR_CAR
@@ -110,7 +105,7 @@ def frame_painter(redraw, quit_loop):
             animating = False
         else:
             animating = draw(ctx, width, height, fields, dark=stream.dark,
-                             message=message, transition=transition if stream.live else None, opd_age=opd_age)
+                             message=message, transition=transition if stream.live else None)
         ctx.restore()
         if present:
             present(not sleeping)

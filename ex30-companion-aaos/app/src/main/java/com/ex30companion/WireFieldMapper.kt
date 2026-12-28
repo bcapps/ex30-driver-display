@@ -4,7 +4,6 @@ import android.car.VehicleGear
 import android.car.VehiclePropertyIds
 import android.car.VehicleUnit
 import android.car.hardware.property.EvChargeState
-import android.car.hardware.property.EvRegenerativeBrakingState
 
 /** Convert vehicle property values into portable display units and field names. */
 object WireFieldMapper {
@@ -32,18 +31,6 @@ object WireFieldMapper {
             VehiclePropertyIds.FUEL_LEVEL_LOW -> Wire("battery_low", raw as Boolean)
             VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY ->
                 Wire("speed_display_aaos", (raw as Number).toFloat())
-            VehiclePropertyIds.EV_BRAKE_REGENERATION_LEVEL -> when (raw) {
-                0 -> Wire("one_pedal_drive", "off")
-                1 -> Wire("one_pedal_drive", "low")
-                2 -> Wire("one_pedal_drive", "high")
-                else -> null
-            }
-            VehiclePropertyIds.EV_REGENERATIVE_BRAKING_STATE -> when (raw) {
-                EvRegenerativeBrakingState.STATE_DISABLED -> Wire("one_pedal_drive", "off")
-                EvRegenerativeBrakingState.STATE_PARTIALLY_ENABLED -> Wire("one_pedal_drive", "low")
-                EvRegenerativeBrakingState.STATE_FULLY_ENABLED -> Wire("one_pedal_drive", "high")
-                else -> null
-            }
             VehiclePropertyIds.EV_BATTERY_LEVEL ->
                 Wire("soc_aaos", (raw as Number).toFloat())
             // Upstream measured negative power during charging and regen on a retail EX30.

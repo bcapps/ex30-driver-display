@@ -605,29 +605,6 @@ class InstrumentTests(unittest.TestCase):
 class StreamTests(unittest.TestCase):
     units = {"speed_unit": "mph", "distance_unit": "mi"}
 
-    @patch("stream.time.monotonic", return_value=10)
-    def test_opd_needs_a_change_in_the_same_connection(self, clock):
-        def frame(level):
-            fields = dict(self.units, one_pedal_drive=level) if level else self.units
-            return json.dumps(fields).encode() + b"\n"
-
-        stream = Stream()
-        stream.feed(frame("low"))
-        self.assertIsNone(stream.opd_changed_at)
-        stream.feed(frame("off") + frame("off"))
-        self.assertEqual(stream.opd_changed_at, 10)
-        clock.return_value = 11
-        stream.feed(frame("off"))
-        self.assertEqual(stream.opd_changed_at, 10)
-        stream.feed(frame("high"))
-        self.assertEqual(stream.opd_changed_at, 11)
-        for invalid in (None, "unknown", True, 1):
-            stream.feed(frame(invalid) + frame("low"))
-            self.assertIsNone(stream.opd_changed_at)
-        stream.reset()
-        stream.feed(frame("high"))
-        self.assertIsNone(stream.opd_changed_at)
-
     def test_startup_logs_once_per_connection_even_if_speed_stalls(self):
         waiting = json.dumps(self.units).encode() + b"\n"
         stopped = json.dumps(dict(self.units, speed_display_aaos=0)).encode() + b"\n"
