@@ -122,6 +122,7 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
             } else begin(false)
         }
         ui.repair.setOnClickListener { begin(true) }
+        ui.signals.setOnClickListener { startActivity(Intent(this, VehicleSignalsActivity::class.java)) }
     }
 
     private fun begin(recover: Boolean) {
@@ -136,7 +137,9 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         val access = permissions.toMutableList()
         if (recover) access.add(Manifest.permission.BLUETOOTH_ADVERTISE)
         if (!recover || BridgeSettings.address(this) == null) {
-            access.addAll(PropertyCatalog.dangerousPermissions.filter(::isRuntimePermission))
+            access.addAll(PropertyCatalog.pairingPermissions.filter {
+                packageManager.permissionProtection(it) == PermissionInfo.PROTECTION_DANGEROUS
+            })
         }
         val needed = access.filter {
             checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
@@ -164,12 +167,6 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
 
     private fun canAdvertise() = checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) ==
         PackageManager.PERMISSION_GRANTED
-
-    private fun isRuntimePermission(name: String): Boolean = try {
-        packageManager.getPermissionInfo(name, 0).protection == PermissionInfo.PROTECTION_DANGEROUS
-    } catch (_: PackageManager.NameNotFoundException) {
-        false
-    }
 
     private fun startSearch() {
         val radio = adapter ?: return ui.status.setText(R.string.bluetooth_off)

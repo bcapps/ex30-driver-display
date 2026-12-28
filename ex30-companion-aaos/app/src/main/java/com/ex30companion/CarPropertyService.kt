@@ -12,6 +12,9 @@ import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.util.Log
 
+internal val <T> CarPropertyValue<T>.availableValue: T?
+    get() = if (status == CarPropertyValue.STATUS_AVAILABLE) value else null
+
 /** Subscriptions and lifecycle callbacks run on the main looper. */
 class CarPropertyService(private val context: Context) {
     val readings = VehicleStateRepository()
@@ -86,8 +89,9 @@ class CarPropertyService(private val context: Context) {
     }
 
     private fun publish(value: CarPropertyValue<*>) {
-        val reading = if (value.status == CarPropertyValue.STATUS_AVAILABLE) value.value else null
+        val reading = value.availableValue
         when (val id = value.propertyId) {
+            VehiclePropertyIds.VEHICLE_DRIVING_AUTOMATION_CURRENT_LEVEL -> AutomationLevels.observe(reading)
             VehiclePropertyIds.PERF_VEHICLE_SPEED,
             VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY,
             VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE ->

@@ -6,4 +6,6 @@ The head unit calculates distance, elapsed time and net energy in memory. It sen
 
 App uptime and pause counters live in memory on the head unit and reset with the app process. The Android and Pi startup logs record timing milestones without the vehicle readings.
 
+The optional **Vehicle signals** report stays on the head unit. Its QR codes contain app and Android API versions, visible property IDs, driving state permission status and any current and distinct automation levels observed. The app keeps those levels in memory without timestamps and sends none of this report to the Pi or a server. You choose whether to share the codes.
+
 The Android app stores the selected Pi’s Bluetooth address in its private preferences. The Pi stores the selected car’s Bluetooth address in its service state directory. Android and BlueZ retain their own pairing keys. The project includes instructions for clearing a pairing. [Setup](../../SETUP.md)

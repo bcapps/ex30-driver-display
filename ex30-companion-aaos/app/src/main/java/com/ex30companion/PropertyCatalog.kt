@@ -2,6 +2,7 @@ package com.ex30companion
 
 import android.car.Car
 import android.car.VehiclePropertyIds.*
+import android.content.pm.PackageManager
 
 object PropertyCatalog {
     val permissions = mapOf(
@@ -21,6 +22,7 @@ object PropertyCatalog {
         NIGHT_MODE to Car.PERMISSION_EXTERIOR_ENVIRONMENT,
         PARKING_BRAKE_ON to Car.PERMISSION_POWERTRAIN,
         TURN_SIGNAL_LIGHT_STATE to Car.PERMISSION_READ_EXTERIOR_LIGHTS,
+        VEHICLE_DRIVING_AUTOMATION_CURRENT_LEVEL to Car.PERMISSION_CAR_DRIVING_STATE_3P,
         PERF_ODOMETER to Car.PERMISSION_MILEAGE_3P,
         EV_BATTERY_INSTANTANEOUS_CHARGE_RATE to Car.PERMISSION_ENERGY,
         EV_BATTERY_LEVEL to Car.PERMISSION_ENERGY,
@@ -28,6 +30,13 @@ object PropertyCatalog {
         PERF_VEHICLE_SPEED_DISPLAY to Car.PERMISSION_SPEED,
         RANGE_REMAINING to Car.PERMISSION_ENERGY,
     )
-    val dangerousPermissions = listOf(Car.PERMISSION_SPEED, Car.PERMISSION_ENERGY,
+    val pairingPermissions = listOf(Car.PERMISSION_SPEED, Car.PERMISSION_ENERGY,
         Car.PERMISSION_READ_EXTERIOR_LIGHTS, Car.PERMISSION_MILEAGE_3P)
+    val runtimePermissions = pairingPermissions + Car.PERMISSION_CAR_DRIVING_STATE_3P
+}
+
+internal fun PackageManager.permissionProtection(name: String): Int? = try {
+    getPermissionInfo(name, 0).protection
+} catch (_: PackageManager.NameNotFoundException) {
+    null
 }

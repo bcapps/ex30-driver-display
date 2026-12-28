@@ -50,5 +50,26 @@
     <string name="enter_code">Enter the six digits on your driver display. The Pi may restart to save the new pairing.</string>
     <string name="repair_accepted">When the Pi shows “Select EX30 Display”, tap Pair display.</string>
     <string name="pair_display">Pair display</string>
+    <string name="vehicle_signals">Vehicle signals</string>
+    <string name="signals_loading">Checking available signals…</string>
+    <string name="signals_failed">Vehicle signals unavailable. Reopen this screen to try again.</string>
+    <plurals name="signals_count">
+        <item quantity="one">%1$d visible signal · %2$d manufacturer-specific</item>
+        <item quantity="other">%1$d visible signals · %2$d manufacturer-specific</item>
+    </plurals>
+    <string name="automation_missing">Driving state permission is unavailable.</string>
+    <string name="automation_restricted">Driving state access is restricted.</string>
+    <string name="automation_optional">Allow driving state to check which automation levels the car reports.</string>
+    <string name="allow_automation">Allow driving state</string>
+    <string name="automation_hidden">Access granted. The automation signal is not visible.</string>
+    <string name="automation_unavailable">Automation signal visible. No reading yet.</string>
+    <string name="automation_seen">Automation levels seen since app start · %1$s</string>
+    <string name="signals_code">Vehicle signals report QR code</string>
+    <string name="signals_hint">Scan the code or take a photo to share the report. Nothing is uploaded.</string>
+    <string name="signals_hint_multiple">Scan or photograph each code to share the full report. Nothing is uploaded.</string>
+    <string name="signals_page">%1$d of %2$d</string>
+    <string name="signals_next">Next</string>
+    <string name="signals_previous">Previous</string>
+    <string name="signals_done">Back to setup</string>
     <string name="repair_pair_failed">Pairing did not finish. When the Pi shows “Select EX30 Display”, tap Pair display again.</string>
 </resources>

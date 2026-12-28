@@ -29,6 +29,14 @@ There is no verified ordinary-app feed for the EX30’s recognized road-sign spe
 
 Raw and displayed speed are requested at 10 Hz, power at 20 Hz and other continuous properties at 1 Hz, within the rate bounds advertised by the vehicle. Other properties are read once or observed on change.
 
+## Parked diagnostics
+
+Open **Vehicle signals** in setup to list the property IDs Android makes [visible to this app](https://developer.android.com/reference/android/car/hardware/property/CarPropertyManager#getPropertyList()). Missing IDs can mean either a permission limit or an unsupported property. The inventory includes manufacturer-specific IDs without reading their values.
+
+If **Allow driving state** appears, you can grant access to the [current automation level](https://developer.android.com/reference/android/car/VehiclePropertyIds#VEHICLE_DRIVING_AUTOMATION_CURRENT_LEVEL). The paired display service remembers the distinct levels it receives while active. Reopen **Vehicle signals** after parking, before the app process exits. A level alone cannot identify Pilot Assist.
+
+Scan each QR code and copy the text, or share a clear image of each code. `LEVEL` is the parked reading, `SEEN` lists observed levels and `-` means no reading. `IDS` contains hexadecimal property IDs. Use `PAGE` and `COUNT` to check the report is complete.
+
 ## This drive
 
 The [trip meter](../app/src/main/java/com/ex30companion/TripMeter.kt) starts on a shift into D or R after observing Park. It counts stops and changes of direction until the next Park. Bluetooth reconnects leave the calculation running. Waking mid-drive or travelling less than 100 m skips the summary.

@@ -63,7 +63,7 @@ class BridgeService : Service(), DisplayManager.DisplayListener {
     }
 
     private fun resume() {
-        val permissions = PropertyCatalog.dangerousPermissions.filter {
+        val permissions = PropertyCatalog.runtimePermissions.filter {
             checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
         }.toSet()
         if (permissions != activePermissions) {
