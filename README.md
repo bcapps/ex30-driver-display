@@ -20,6 +20,8 @@ The app reconnects when the center screen wakes. It closes the connection and st
 | --- | --- |
 | [Welcome](docs/welcome-night.png) | The first stationary Park reading after wake shows the greeting, range, battery and optional odometer. [READY](docs/ready-night.png) appears briefly on the first shift into Drive or Reverse. The app infers this cue from gear and speed. |
 | [Driving](docs/calm-day.png) | Speed follows the car’s display speed and unit. Range uses the car’s separate distance unit. The selected gear and parking brake appear independently. Turn arrows follow the lamp signals when available. |
+| [One Pedal Drive](docs/one-pedal-drive.gif) | A brief panel shows Off, Low or High when the car reports a change. Connecting or reconnecting stays quiet. Signal availability on the EX30 still needs confirmation. |
+| [This drive](docs/this-drive.gif) | After at least 100 m, returning to Park brings up distance, elapsed time and, when available, efficiency in mi/kWh or kWh/100 km. The card stays until you shift, plug in or the display sleeps. |
 | [Battery](docs/battery-temperature-states.png) | Range and charge round down. The battery icon changes at 15%, 10% and 5%. A snowflake indicates a battery pack below 0°C. |
 | [Power](docs/driving-states.png) | The vertical bar uses signed battery power to show energy use and regeneration. Its scale is fixed. The car’s available power and braking limits are separate measurements. |
 | [Charging](docs/charging-night.png) | Range and Power stay beneath the percentage. Status and Done in appear on the right. The tick marks the charge target. The plug follows the cable connection independently of charging status. |
@@ -43,6 +45,7 @@ Use the car’s own instruments for warnings and current speed. This panel can b
 | --- | --- |
 | Add or verify a car reading | [Permissions](ex30-companion-aaos/docs/permissions.md), [property list](ex30-companion-aaos/app/src/main/java/com/ex30companion/PropertyCatalog.kt), [subscriptions](ex30-companion-aaos/app/src/main/java/com/ex30companion/CarPropertyService.kt) and [state](ex30-companion-aaos/app/src/main/java/com/ex30companion/VehicleStateRepository.kt) |
 | Trace a reading to the Pi | [Wire mapping](ex30-companion-aaos/app/src/main/java/com/ex30companion/WireFieldMapper.kt), [Bluetooth protocol](ex30-companion-aaos/pi_bridge/protocol.md) and [snapshot reader](display/stream.py) |
+| Check a trip estimate | [Trip calculation](ex30-companion-aaos/app/src/main/java/com/ex30companion/TripMeter.kt) and [signal requirements](ex30-companion-aaos/docs/properties.md#this-drive) |
 | Change the instruments | [Drawing and transitions](display/cluster.py), [display lifecycle](display/dashboard.py) and [preview data](display/preview.py) |
 | Investigate pairing or startup | [Android connection](ex30-companion-aaos/app/src/main/java/com/ex30companion/BridgeClient.kt), [Pi receiver](display/bluez.py), [installer](display/install.sh) and [early boot](display/early-boot/) |
 

@@ -18,6 +18,70 @@ def labels(fields, transition=None):
 
 
 class InstrumentTests(unittest.TestCase):
+    def test_trip_uses_distance_preference_and_net_energy(self):
+        parked = dict(gear_selected="P", trip_m=36050, trip_seconds=2280, trip_wh=6580,
+                      distance_unit="mi", speed_unit="km/h", parking_brake=True)
+        self.assertEqual(labels(parked), ["This drive", "Distance", "22.4", "mi", "Time", "38", "min",
+                                          "Efficiency", "3.4", "mi/kWh", *"RPD", "PARK"])
+        metric = dict(parked, distance_unit="km", trip_m=200000, trip_seconds=9960, trip_wh=35600)
+        self.assertEqual(labels(metric)[1:12],
+                         ["Distance", "200.0", "km", "Time", "2", "h", "46", "min", "Efficiency", "17.8", "kWh/100 km"])
+        for power in (None, 0, -10, True, float("nan")):
+            short = dict(parked, trip_wh=power, trip_m=120, trip_seconds=29, distance_unit="m")
+            self.assertEqual(labels(short)[:8], ["This drive", "Distance", "120", "m", "Time", "29", "s", "R"])
+
+    def test_trip_only_in_park_and_yields_to_charging(self):
+        parked = dict(gear_selected="P", speed_display_aaos=0, trip_m=1000, trip_seconds=60)
+        self.assertEqual(cluster.display_mode(parked), "trip")
+        self.assertEqual(cluster.display_mode(dict(parked, charge_port_connected=True)), "plugged")
+        self.assertEqual(cluster.display_mode(dict(parked, charge_state="charging")), "charging")
+        for changes in (dict(gear_selected="D"), dict(gear_selected=None), dict(speed_display_aaos=-0.1),
+                        dict(trip_m=True), dict(trip_m=float("inf")), dict(trip_seconds=0)):
+            self.assertEqual(cluster.display_mode(dict(parked, **changes)), "driving")
+
+    @patch("cluster.time.monotonic")
+    def test_trip_animates_both_ways_without_covering_live_speed(self, clock):
+        stopped = dict(gear_selected="D", speed_display_aaos=0, range_m_aaos=200000)
+        parked = dict(stopped, gear_selected="P", trip_m=20000, trip_seconds=1200)
+        transition = cluster.FaceTransition()
+
+        def frame(now, fields):
+            clock.return_value = now
+            result = labels(fields, transition)
+            self.assertIn("200", result)
+            self.assertFalse("This drive" in result and "km/h" in result)
+            return result
+
+        frame(1, stopped)
+        self.assertNotIn("This drive", frame(2, parked))
+        self.assertIn("This drive", frame(2.2, parked))
+        self.assertIn("This drive", frame(30, parked))
+        self.assertIn("This drive", frame(31.0, stopped))
+        self.assertIn("This drive", frame(31.1, stopped))
+        self.assertIn("km/h", frame(31.4, stopped))
+        frame(32, parked)
+        frame(33, parked)
+        self.assertIn("18", frame(34, dict(stopped, speed_display_aaos=5)))
+        self.assertIn("km/h", frame(34.1, stopped))
+        self.assertIsNone(transition.trip)
+
+    @patch("cluster.time.monotonic")
+    def test_trip_to_charging_handoff_keeps_the_plug_live(self, clock):
+        transition = cluster.FaceTransition()
+        parked = dict(gear_selected="P", trip_m=1000, trip_seconds=60)
+        plugged = dict(gear_selected="P", charge_port_connected=True, charge_state="charging", range_m_aaos=100000)
+        clock.return_value = 1
+        labels(parked, transition)
+        with patch("cluster.charge_plug") as plug:
+            for now in (2, 2.1, 2.16, 2.22, 2.4):
+                clock.return_value = now
+                text = labels(plugged, transition)
+                plug.assert_called_once()
+                plug.reset_mock()
+                self.assertNotEqual("This drive" in text, "Charging" in text)
+                self.assertEqual("100" in text, "This drive" in text)
+            self.assertIn("Charging", text)
+
     def test_waiting_animates_only_the_spinner_until_live_data(self):
         for dark in (True, False):
             ctx = canvas()
@@ -540,6 +604,29 @@ class InstrumentTests(unittest.TestCase):
 
 class StreamTests(unittest.TestCase):
     units = {"speed_unit": "mph", "distance_unit": "mi"}
+
+    @patch("stream.time.monotonic", return_value=10)
+    def test_opd_needs_a_change_in_the_same_connection(self, clock):
+        def frame(level):
+            fields = dict(self.units, one_pedal_drive=level) if level else self.units
+            return json.dumps(fields).encode() + b"\n"
+
+        stream = Stream()
+        stream.feed(frame("low"))
+        self.assertIsNone(stream.opd_changed_at)
+        stream.feed(frame("off") + frame("off"))
+        self.assertEqual(stream.opd_changed_at, 10)
+        clock.return_value = 11
+        stream.feed(frame("off"))
+        self.assertEqual(stream.opd_changed_at, 10)
+        stream.feed(frame("high"))
+        self.assertEqual(stream.opd_changed_at, 11)
+        for invalid in (None, "unknown", True, 1):
+            stream.feed(frame(invalid) + frame("low"))
+            self.assertIsNone(stream.opd_changed_at)
+        stream.reset()
+        stream.feed(frame("high"))
+        self.assertIsNone(stream.opd_changed_at)
 
     def test_startup_logs_once_per_connection_even_if_speed_stalls(self):
         waiting = json.dumps(self.units).encode() + b"\n"

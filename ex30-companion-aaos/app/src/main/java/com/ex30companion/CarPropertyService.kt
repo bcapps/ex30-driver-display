@@ -2,6 +2,8 @@ package com.ex30companion
 
 import android.car.Car
 import android.car.VehiclePropertyIds
+import android.car.VehiclePropertyIds.EV_BRAKE_REGENERATION_LEVEL
+import android.car.VehiclePropertyIds.EV_REGENERATIVE_BRAKING_STATE
 import android.car.hardware.CarPropertyConfig
 import android.car.hardware.CarPropertyValue
 import android.car.hardware.property.CarPropertyManager
@@ -37,7 +39,12 @@ class CarPropertyService(private val context: Context) {
                 }
             }
             callback = observer
-            for (id in PropertyCatalog.permissions.keys) subscribe(mgr, observer, id)
+            // Choose one source for the whole session so two callbacks cannot disagree.
+            val hasLevels = subscribe(mgr, observer, EV_BRAKE_REGENERATION_LEVEL)
+            for (id in PropertyCatalog.permissions.keys) {
+                if (id == EV_BRAKE_REGENERATION_LEVEL || (id == EV_REGENERATIVE_BRAKING_STATE && hasLevels)) continue
+                subscribe(mgr, observer, id)
+            }
         }
     }
 
@@ -51,36 +58,41 @@ class CarPropertyService(private val context: Context) {
         readings.clear()
     }
 
-    private fun subscribe(mgr: CarPropertyManager, observer: CarPropertyManager.CarPropertyEventCallback, id: Int) {
-        if (context.checkSelfPermission(PropertyCatalog.permissions.getValue(id)) != PackageManager.PERMISSION_GRANTED) return
-        try {
-            val config = mgr.getCarPropertyConfig(id) ?: return
+    private fun subscribe(mgr: CarPropertyManager, observer: CarPropertyManager.CarPropertyEventCallback, id: Int): Boolean {
+        if (context.checkSelfPermission(PropertyCatalog.permissions.getValue(id)) != PackageManager.PERMISSION_GRANTED) return false
+        return try {
+            val config = mgr.getCarPropertyConfig(id) ?: return false
+            if (id == EV_BRAKE_REGENERATION_LEVEL && (config.minValue != 0 || config.maxValue != 2)) return false
             val rate = when (config.changeMode) {
-                CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_STATIC -> return publish(mgr.getProperty<Any>(id, 0))
+                CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_STATIC -> {
+                    publish(mgr.getProperty<Any>(id, 0))
+                    return true
+                }
                 CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS -> when (id) {
+                    VehiclePropertyIds.PERF_VEHICLE_SPEED,
                     VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY -> 10f
                     VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE -> 20f
                     else -> 1f
                 }.coerceIn(config.minSampleRate, config.maxSampleRate)
                 else -> CarPropertyManager.SENSOR_RATE_ONCHANGE
             }
-            if (!mgr.registerCallback(observer, id, rate)) {
-                Log.d("CalmDisplay", "Subscription declined for property 0x${id.toString(16)}")
-                readings.update(id, null)
+            mgr.registerCallback(observer, id, rate).also { registered ->
+                if (!registered) Log.d("CalmDisplay", "Subscription declined for property 0x${id.toString(16)}")
             }
         } catch (failure: RuntimeException) {
             Log.d("CalmDisplay", "Property 0x${id.toString(16)} unavailable", failure)
-            readings.update(id, null)
+            false
         }
     }
 
     private fun publish(value: CarPropertyValue<*>) {
         val reading = if (value.status == CarPropertyValue.STATUS_AVAILABLE) value.value else null
         when (val id = value.propertyId) {
+            VehiclePropertyIds.PERF_VEHICLE_SPEED,
             VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY,
             VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE ->
                 readings.updateTimed(id, reading as? Float, value.timestamp, SystemClock.elapsedRealtimeNanos())
-            else -> readings.update(id, reading)
+            else -> readings.update(id, reading, value.timestamp)
         }
     }
 }

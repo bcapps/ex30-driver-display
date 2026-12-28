@@ -4,6 +4,7 @@ import time
 
 MAX_LINE = 4096
 HOLD_SECONDS = 5
+OPD_LEVELS = ("off", "low", "high")
 
 
 def parking_state(fields):
@@ -35,6 +36,7 @@ class Stream:
         self.fields.pop("turn_signal_lights", None)
         self.fields.pop("start_cue", None)
         self.live = False
+        self.opd_changed_at = None
         self.started = time.monotonic()
         self.deadline = self.started + HOLD_SECONDS
         self.awaiting_speed = True
@@ -59,6 +61,13 @@ class Stream:
             if self.awaiting_speed and speed is not None:
                 print(f"First speed received after {(now - self.started) * 1000:.0f} ms", flush=True)
                 self.awaiting_speed = False
+            # A first reading or a restored signal establishes the setting silently.
+            previous = self.fields.get("one_pedal_drive")
+            level = fields.get("one_pedal_drive")
+            if not self.live or previous not in OPD_LEVELS or level not in OPD_LEVELS:
+                self.opd_changed_at = None
+            elif level != previous:
+                self.opd_changed_at = now
             self.fields = fields
             # Track every snapshot, even when several arrive before the next paint.
             parked = parking_state(fields)

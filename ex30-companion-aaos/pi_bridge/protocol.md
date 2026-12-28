@@ -16,6 +16,10 @@ Missing fields clear the previous value. The property table lists the vehicle re
 
 `turn_signal_lights` carries the instantaneous AAOS lamp bits. Values are 0 for off, 1 for right, 2 for left and 3 for both. `odometer_m` is the car’s total distance in metres. These fields are independent and optional. Zero is a valid reading for either.
 
+`one_pedal_drive` carries the current setting as `off`, `low` or `high`. The Pi shows a change only between two known readings on the same connection. A missing value clears the baseline.
+
+In Park, `trip_m` and `trip_seconds` carry the [completed drive](../docs/properties.md#this-drive) in metres and whole seconds. Optional `trip_wh` is net energy used in watt-hours, positive for consumption. The Pi converts these totals using `distance_unit`. Charging takes precedence over the trip card.
+
 Android sends `start_cue: "welcome"` for the initial stationary Park reading and `start_cue: "ready"` during the following shift into D or R at up to 5 km/h in either direction. Once that departure ends the field is omitted, including at later stops and on Bluetooth reconnects. The car app tracks the cue even while the Pi is disconnected.
 
 Android sends changed readings up to 20 times a second and a current snapshot at least once per second while connected. The Pi closes a silent connection after five seconds without a valid snapshot, including while waiting for the first snapshot.

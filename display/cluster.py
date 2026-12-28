@@ -16,6 +16,8 @@ from gi.repository import Pango, PangoCairo
 
 WIDTH, HEIGHT = 1920, 448
 FADE_OFFSET = 4
+OPD_ENTER, OPD_HOLD, OPD_EXIT = 0.18, 2.2, 0.22
+TRIP_HANDOFF = 0.4
 # In the EX90 artwork, a 64% charge fills about 61% of the panel width.
 CHARGE_TRACK_WIDTH = WIDTH - 112
 DRIVING_ENERGY_X = 192
@@ -251,10 +253,13 @@ def charge_plug(ctx, ink):
     ctx.restore()
 
 
+DISTANCE_METRES = {"mi": 1609.344, "km": 1000, "m": 1}
+
+
 def distance_reading(fields, key):
     distance = number(fields, key)
     unit = fields.get("distance_unit", "km")
-    divisor = {"mi": 1609.344, "km": 1000, "m": 1}.get(unit)
+    divisor = DISTANCE_METRES.get(unit)
     if distance is not None and distance >= 0 and divisor:
         return completed_units(distance / divisor), unit
     return None
@@ -320,6 +325,8 @@ def display_mode(fields):
             return "waiting" if state == "idle" else "plugged"
     if fields.get("start_cue") == "welcome" and gear == "P" and number(fields, "speed_display_aaos") == 0:
         return "welcome"
+    if gear == "P" and (number(fields, "trip_m") or 0) > 0 and (number(fields, "trip_seconds") or 0) > 0:
+        return "trip"
     return "driving"
 
 
@@ -344,11 +351,15 @@ class ChargePower:
         return self.kw
 
 
+def hours_minutes(total_minutes):
+    hours, minutes = divmod(total_minutes, 60)
+    return [(str(n), unit) for n, unit in ((hours, "h"), (minutes, "min")) if n]
+
+
 def charge_duration(remaining):
     if type(remaining) is not int or remaining <= 0:
         return None
-    hours, minutes = divmod(remaining, 60)
-    return " ".join(f"{value} {unit}" for value, unit in ((hours, "h"), (minutes, "min")) if value)
+    return " ".join(f"{value} {unit}" for value, unit in hours_minutes(remaining))
 
 
 def paint_charging(ctx, fields, dark, mode, kw):
@@ -450,6 +461,67 @@ def paint_energy(ctx, fields, dark, left, baseline):
             snowflake(ctx, x + 26, baseline + 41, 16, ink)
 
 
+def paint_panel(ctx, center, width, height, dark, night_color):
+    x, y = center - width / 2, (HEIGHT - height) / 2
+
+    def rounded_rect(x, y, w, h, r):
+        ctx.new_sub_path()
+        corners = ((x + w - r, y + r), (x + w - r, y + h - r), (x + r, y + h - r), (x + r, y + r))
+        for i, (cx, cy) in enumerate(corners):
+            ctx.arc(cx, cy, r, (i - 1) * math.pi / 2, i * math.pi / 2)
+        ctx.close_path()
+        ctx.fill()
+
+    for d in range(14, 0, -1):
+        set_color(ctx, "#030a16", (0.035 if dark else 0.012) * (1 - d / 15))
+        rounded_rect(x - d, y + 6 - d, width + 2 * d, height + 2 * d, 25 + d)
+    set_color(ctx, night_color if dark else "#ffffff")
+    rounded_rect(x, y, width, height, 25)
+
+
+def paint_opd(ctx, level, dark):
+    paint_panel(ctx, 1410, 406, 212, dark, "#2a303a")
+    paint_text(ctx, "One Pedal Drive", 1410, 198, 39, "#c4ccd7" if dark else "#666b72", align=0.5)
+    paint_text(ctx, level.capitalize(), 1410, 282, 83, NIGHT[1] if dark else DAY[1], align=0.5)
+
+
+def trip_rows(fields):
+    metres, seconds = fields["trip_m"], int(fields["trip_seconds"])
+    unit = fields.get("distance_unit", "km")
+    distance = metres / DISTANCE_METRES[unit]
+    rows = [
+        ("Distance", [(f"{distance:.0f}" if unit == "m" else f"{distance:.1f}", unit)]),
+        ("Time", hours_minutes(seconds // 60) or [(str(seconds), "s")]),
+    ]
+    wh = number(fields, "trip_wh")
+    if wh is not None and wh > 0:
+        value, units = (distance * 1000 / wh, "mi/kWh") if unit == "mi" else (100 * wh / metres, "kWh/100 km")
+        rows.append(("Efficiency", [(f"{value:.1f}", units)]))
+    return rows
+
+
+def paint_trip(ctx, fields, dark):
+    rows = trip_rows(fields)
+    muted = "#a6b2c0" if dark else "#626e79"
+    ink = "#d1d9e3" if dark else "#596470"
+    left, right = 721, 1187
+    offset = (3 - len(rows)) * 34
+    paint_panel(ctx, 954, 552, 352 - 2 * offset, dark, "#242a33")
+    paint_text(ctx, "This drive", 954, 119 + offset, 43, "#e0e6ed" if dark else "#464f59", align=0.5)
+    set_color(ctx, "#414852" if dark else "#dee2e5")
+    ctx.rectangle(left, 150 + offset, right - left, 1.7)
+    ctx.fill()
+    for i, (label, values) in enumerate(rows):
+        y = 217 + offset + i * 68
+        label_width = paint_text(ctx, label, left, y, 37, muted)
+        width = sum(text_width(v, 50, LIGHT) + 7 + text_width(u, 36, LIGHT) + 17 for v, u in values) - 17
+        scale = min(1, (right - left - label_width - 20) / width)
+        x = right - width * scale
+        for value, unit in values:
+            x += paint_text(ctx, value, x, y, 50 * scale, ink, weight=LIGHT) + 7 * scale
+            x += paint_text(ctx, unit, x, y, 36 * scale, muted, weight=LIGHT) + 17 * scale
+
+
 def paint_driving(ctx, fields, face_height, dark):
     _, ink, _, track, _, regen = NIGHT if dark else DAY
     speed = number(fields, "speed_display_aaos")
@@ -461,9 +533,6 @@ def paint_driving(ctx, fields, face_height, dark):
     else:
         paint_text(ctx, "–", 954, 291, 210, ink, align=0.5)
 
-    paint_energy(ctx, fields, dark, DRIVING_ENERGY_X, DRIVING_BASELINE)
-    if fields.get("start_cue") == "ready" and fields.get("gear_selected") in ("D", "R"):
-        paint_text(ctx, "READY", 1360, DRIVING_BASELINE, 36, "#70bd85" if dark else "#208a44", align=0.5)
     power = number(fields, "battery_power_mw")
     if power is not None:
         power_meter(ctx, power, ink, track, regen)
@@ -475,6 +544,7 @@ class FaceTransition:
         self.started = 0
         self.departure = 0
         self.charge_power = ChargePower()
+        self.trip = None
 
     def progress(self, mode):
         now = time.monotonic()
@@ -482,6 +552,8 @@ class FaceTransition:
         progress = elapsed * elapsed * (3 - 2 * elapsed)
         if mode != self.mode:
             self.charge_power.update(None)
+            if mode is None:
+                self.trip = None
             self.departure = progress
             self.previous, self.mode = self.mode, mode
             self.started = now
@@ -490,13 +562,23 @@ class FaceTransition:
             return 1
         return progress
 
+    def trip_progress(self, fields, progress):
+        # The car drops the summary as soon as we shift. Keep it just for the exit.
+        if self.mode == "trip":
+            self.trip = fields
+            return progress
+        if self.trip and self.previous == "trip" and progress < 1 and not fields.get("speed_display_aaos"):
+            return self.departure * (1 - progress)
+        self.trip = None
+        return 0
 
-def fade(ctx, opacity, painter, *args):
+
+def fade(ctx, opacity, painter, *args, offset=FADE_OFFSET):
     if opacity >= 1:
         painter(ctx, *args)
     elif opacity > 0:
         ctx.save()
-        ctx.translate(0, FADE_OFFSET * (1 - opacity))
+        ctx.translate(0, offset * (1 - opacity))
         ctx.push_group()
         painter(ctx, *args)
         ctx.pop_group_to_source()
@@ -504,7 +586,18 @@ def fade(ctx, opacity, painter, *args):
         ctx.restore()
 
 
-def draw(ctx, width, height, fields, *, dark=False, message="", transition=None):
+def paint_driving_cue(ctx, fields, dark, opd_age):
+    if opd_age is not None and opd_age < OPD_HOLD + OPD_EXIT:
+        entering = opd_age < OPD_HOLD
+        opacity = opd_age / OPD_ENTER if entering else 1 - (opd_age - OPD_HOLD) / OPD_EXIT
+        fade(ctx, opacity, paint_opd, fields["one_pedal_drive"], dark, offset=16 if entering else -12)
+        return opd_age < OPD_ENTER or not entering
+    if fields.get("start_cue") == "ready" and fields.get("gear_selected") in ("D", "R"):
+        paint_text(ctx, "READY", 1360, DRIVING_BASELINE, 36, "#70bd85" if dark else "#208a44", align=0.5)
+    return False
+
+
+def draw(ctx, width, height, fields, *, dark=False, message="", transition=None, opd_age=None):
     bg, ink, secondary, track, brake, green = NIGHT if dark else DAY
     mode = display_mode(fields)
     progress = transition.progress(mode) if transition else 1
@@ -537,14 +630,23 @@ def draw(ctx, width, height, fields, *, dark=False, message="", transition=None)
             paint_text(ctx, message, x, y + 100, 38, secondary, align=0.5)
         ctx.restore()
         return True
+    # Fade out the centre reading before lettering appears in the same space.
+    trip = transition.trip_progress(fields, progress) if transition else int(mode == "trip")
+    instruments = 1 - trip / TRIP_HANDOFF
+    card = (trip - TRIP_HANDOFF) / (1 - TRIP_HANDOFF)
+    animating = progress < 1
     if mode == "welcome":
-        fade(ctx, progress, paint_welcome, fields, dark)
+        fade(ctx, min(progress, instruments), paint_welcome, fields, dark)
     elif mode in CHARGE_TITLES:
         power = transition.charge_power if transition else ChargePower()
         kw = power.update(charging_kw(fields)) if mode == "charging" else None
-        fade(ctx, progress, paint_charging, fields, dark, mode, kw)
+        fade(ctx, min(progress, instruments), paint_charging, fields, dark, mode, kw)
+        fade(ctx, card, paint_energy, fields, dark, DRIVING_ENERGY_X, DRIVING_BASELINE)
     else:
-        paint_driving(ctx, fields, min(height / scale, WIDTH / 4), dark)
+        fade(ctx, instruments, paint_driving, fields, min(height / scale, WIDTH / 4), dark, offset=-10)
+        paint_energy(ctx, fields, dark, DRIVING_ENERGY_X, DRIVING_BASELINE)
+        if mode == "driving" and not trip:
+            animating |= paint_driving_cue(ctx, fields, dark, opd_age)
         if progress < 1 and transition.previous == "welcome":
             ctx.push_group()
             set_color(ctx, bg)
@@ -553,6 +655,7 @@ def draw(ctx, width, height, fields, *, dark=False, message="", transition=None)
             fade(ctx, transition.departure, paint_welcome, fields, dark)
             ctx.pop_group_to_source()
             ctx.paint_with_alpha(1 - progress)
+    fade(ctx, card, paint_trip, transition.trip if transition else fields, dark, offset=20)
     gear_column(ctx, fields.get("gear_selected"), ink, track)
     if fields.get("parking_brake") is True:
         paint_text(ctx, "PARK", GEAR_X + 12, 53, 39, brake, align=1)
@@ -562,4 +665,4 @@ def draw(ctx, width, height, fields, *, dark=False, message="", transition=None)
     if message:
         paint_text(ctx, message, 960, 404, 30, secondary, align=0.5)
     ctx.restore()
-    return progress < 1
+    return animating

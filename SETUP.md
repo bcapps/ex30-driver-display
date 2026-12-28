@@ -152,6 +152,8 @@ python3 display/preview.py day /tmp/ex30-day.png
 python3 display/preview.py night /tmp/ex30-night.png
 python3 display/preview.py night /tmp/ex30-welcome.png --welcome
 python3 display/preview.py day /tmp/ex30-ready.png --ready
+python3 display/preview.py day /tmp/ex30-opd.png --opd high
+python3 display/preview.py night /tmp/ex30-trip.png --trip
 python3 display/preview.py day /tmp/ex30-charging.png --charging
 python3 display/preview.py night /tmp/ex30-target.png --charging full
 python3 display/preview.py night /tmp/ex30-fault.png --charging fault

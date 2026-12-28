@@ -121,6 +121,11 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
     private fun snapshot(sample: DisplayFrame, mode: Int): JSONObject {
         val fields = JSONObject()
         sample.startCue?.let { fields.put("start_cue", it) }
+        sample.trip?.let { trip ->
+            fields.put("trip_m", trip.metres)
+            fields.put("trip_seconds", trip.seconds)
+            trip.wattHours?.let { fields.put("trip_wh", it) }
+        }
         for ((id, value) in sample.values) {
             val wire = WireFieldMapper.map(id, value) ?: continue
             val v = wire.value
