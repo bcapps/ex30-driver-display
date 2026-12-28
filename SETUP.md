@@ -43,9 +43,9 @@ On a retail EX30, enrolled testers can install or update EX30 Driver Display thr
 
 On Raspberry Pi OS, the first connection also prepares the SD card for power loss. Once the car address and its Bluetooth Classic bond are on disk, the Pi automatically configures a read-only boot partition and a RAM overlay for the system. The display keeps running. Keep power connected while these settings are saved. The first session still uses writable storage. Protection takes effect at the next normal boot with the pairing already saved.
 
-On later trips, the app connects in the background when Android reports the center screen is on. While that screen stays on, the app keeps sending readings through accessory mode and after you unplug the charging cable.
+On later trips, the app connects in the background when Android reports the center screen is on or in doze. It keeps sending readings through accessory mode and after you unplug the charging cable. If the car turns off Bluetooth, the app waits for the radio to return before retrying.
 
-When the screen turns off, the app closes its Bluetooth connection, cancels retries, releases all vehicle subscriptions and clears the readings. This also applies while charging. The service listens for the center screen to wake, then reconnects with fresh readings. It requests no wake lock and schedules no wake-up alarms. [Android display state](https://developer.android.com/reference/android/view/Display#getState())
+When the screen turns off or suspends, the app checks again after two seconds. If the screen stays asleep, the app closes Bluetooth, cancels retries, releases vehicle subscriptions and clears the readings. This also applies while charging. The app reconnects with fresh readings on wake. It requests no wake lock and schedules no wake-up alarms. [Android display state](https://developer.android.com/reference/android/view/Display#getState())
 
 After an app update or head-unit reboot, the service resumes automatically if a display is saved and Bluetooth access is granted. If the center screen is off, it waits for the screen to wake before reconnecting. Force-stopping the Android app requires opening it again.
 
@@ -143,7 +143,7 @@ adb -s emulator-5580 shell cmd display power-off 0
 adb -s emulator-5580 shell cmd display power-reset 0
 ```
 
-Switching to accessory mode should keep readings flowing. Turning off the center screen should stop them even while Android is awake. Restoring the screen should reconnect automatically.
+Switching to accessory mode should keep readings flowing. Restore the screen within two seconds to check that the connection survives. Repeat with the screen off for three seconds to check that the app pauses and reconnects on wake.
 
 Run the preview and instrument tests from the repository root with Python 3, Pycairo, PyGObject and Pango 1.56 or later. On Raspberry Pi OS Trixie, install `python3-cairo python3-gi-cairo gir1.2-pango-1.0 python3-dbus` if you skipped the installer.
 

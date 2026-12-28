@@ -5,8 +5,10 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.os.SystemClock
 import android.util.Log
+import android.view.Display
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,36 +33,52 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
 
     @Synchronized
     fun setTarget(address: String?) {
-        if (address == target && address != null) return
-        target = address
+        // Recheck the adapter itself on radio changes. No retry loop while Bluetooth is off.
+        val next = when {
+            address == null -> DisplayLink.Paused
+            !adapter.isEnabled -> DisplayLink.RadioOff
+            address == target && linkState.value != DisplayLink.RadioOff -> return
+            else -> DisplayLink.Connecting
+        }
+        target = address.takeIf { next == DisplayLink.Connecting }
         job?.cancel()
         // close() also interrupts a blocking connect or write on the IO thread.
         runCatching { socket?.close() }
         socket = null
-        linkState.value = if (address == null) DisplayLink.Paused else DisplayLink.Connecting
-        job = address?.let { scope.launch { reconnect(it) } }
+        updateState(next)
+        job = target?.let { scope.launch { reconnect(it) } }
     }
 
     @Synchronized
     private fun open(address: String, worker: Job): BluetoothSocket? {
         if (!worker.isActive) return null
         if (!adapter.isEnabled) {
-            linkState.value = DisplayLink.RadioOff
+            updateState(DisplayLink.RadioOff)
             return null
         }
         val device = adapter.bondedDevices.firstOrNull { it.address == address }
         if (device == null) {
-            linkState.value = DisplayLink.Unpaired
+            updateState(DisplayLink.Unpaired)
             return null
         }
-        if (linkState.value != DisplayLink.Waiting) linkState.value = DisplayLink.Connecting
+        if (linkState.value != DisplayLink.Waiting) updateState(DisplayLink.Connecting)
         return device.createRfcommSocketToServiceRecord(SERVICE_UUID).also { socket = it }
     }
 
     @Synchronized
     private fun report(worker: Job, state: DisplayLink) {
         // setTarget cancels the old writer before closing its socket.
-        if (worker.isActive) linkState.value = state
+        if (worker.isActive) updateState(state)
+    }
+
+    private fun updateState(state: DisplayLink) {
+        if (state is DisplayLink.Connected) {
+            SignalObservations.connected()
+        } else if (linkState.value is DisplayLink.Connected) {
+            val screen = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+            SignalObservations.disconnected(state, screen?.state)
+        }
+        linkState.value = state
     }
 
     private suspend fun CoroutineScope.reconnect(address: String) {
@@ -78,7 +96,7 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
                     }
                 }
             } catch (_: IOException) {
-                report(worker, DisplayLink.Waiting)
+                report(worker, if (adapter.isEnabled) DisplayLink.Waiting else DisplayLink.RadioOff)
             } catch (_: SecurityException) {
                 report(worker, DisplayLink.Waiting)
                 Log.i(TAG, "Bluetooth permission unavailable")

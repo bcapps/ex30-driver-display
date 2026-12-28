@@ -1,10 +1,22 @@
 package com.ex30companion
 
+import android.view.Display
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BridgeRuntimeTest {
+    @Test fun anUpdatingScreenCanStayVisibleInDoze() {
+        assertTrue(screenAwake(Display.STATE_ON))
+        assertTrue(screenAwake(Display.STATE_DOZE))
+        for (state in listOf(Display.STATE_OFF, Display.STATE_DOZE_SUSPEND, Display.STATE_ON_SUSPEND,
+            Display.STATE_UNKNOWN, null)) {
+            assertFalse(screenAwake(state))
+        }
+    }
+
     @Test fun restartWithTheScreenOffCountsNoActiveTimeUntilWake() {
         val runtime = BridgeRuntime()
         runtime.setPaused(true, AppTime(100, 100, 10))

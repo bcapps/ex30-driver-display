@@ -11,6 +11,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.withContext
 
 internal val <T> CarPropertyValue<T>.availableValue: T?
     get() = if (status == CarPropertyValue.STATUS_AVAILABLE) value else null
@@ -18,6 +21,7 @@ internal val <T> CarPropertyValue<T>.availableValue: T?
 /** Subscriptions and lifecycle callbacks run on the main looper. */
 class CarPropertyService(private val context: Context) {
     val readings = VehicleStateRepository()
+    private val opd = OnePedalDrive(MainScope()) { id, value -> readings.update(id, value) }
     private var car: Car? = null
     private var manager: CarPropertyManager? = null
     private var callback: CarPropertyManager.CarPropertyEventCallback? = null
@@ -28,6 +32,7 @@ class CarPropertyService(private val context: Context) {
         val session = ++generation
         car = Car.createCar(context, null, Car.CAR_WAIT_TIMEOUT_DO_NOT_WAIT) { connection, ready ->
             if (session != generation) return@createCar
+            opd.clear()
             readings.clear()
             callback = null
             manager = if (ready) connection.getCarManager(Car.PROPERTY_SERVICE) as? CarPropertyManager else null
@@ -38,7 +43,9 @@ class CarPropertyService(private val context: Context) {
                 }
 
                 override fun onErrorEvent(propId: Int, area: Int) {
-                    if (callback === this) readings.update(propId, null)
+                    if (callback !== this) return
+                    if (propId == EV_BRAKE_REGENERATION_LEVEL || propId == EV_REGENERATIVE_BRAKING_STATE) opd.clear()
+                    readings.update(propId, null)
                 }
             }
             callback = observer
@@ -53,6 +60,7 @@ class CarPropertyService(private val context: Context) {
 
     fun stop() {
         generation++
+        opd.clear()
         callback?.let { runCatching { manager?.unregisterCallback(it) } }
         callback = null
         manager = null
@@ -88,10 +96,25 @@ class CarPropertyService(private val context: Context) {
         }
     }
 
+    private suspend fun CarPropertyManager.readPedal(id: Int) = withContext(Dispatchers.IO) {
+        try {
+            val current = getProperty<Int>(id, 0)
+            OnePedalDrive.Reading(current.availableValue, current.timestamp)
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
     private fun publish(value: CarPropertyValue<*>) {
         val reading = value.availableValue
         when (val id = value.propertyId) {
-            VehiclePropertyIds.VEHICLE_DRIVING_AUTOMATION_CURRENT_LEVEL -> AutomationLevels.observe(reading)
+            VehiclePropertyIds.IGNITION_STATE ->
+                SignalObservations.ignition.record(reading, value.timestamp, SystemClock.elapsedRealtimeNanos())
+            VehiclePropertyIds.VEHICLE_DRIVING_AUTOMATION_CURRENT_LEVEL -> SignalObservations.automation(reading)
+            EV_BRAKE_REGENERATION_LEVEL, EV_REGENERATIVE_BRAKING_STATE -> {
+                val mgr = manager ?: return
+                opd.changed(id, OnePedalDrive.Reading(reading as? Int, value.timestamp)) { mgr.readPedal(id) }
+            }
             VehiclePropertyIds.PERF_VEHICLE_SPEED,
             VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY,
             VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE ->

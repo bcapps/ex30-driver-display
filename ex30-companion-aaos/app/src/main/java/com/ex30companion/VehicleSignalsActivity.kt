@@ -63,7 +63,7 @@ class VehicleSignalsActivity : AppCompatActivity() {
         pager.isVisible = false
         code.setImageDrawable(null)
         count.setText(R.string.signals_loading)
-        val seen = AutomationLevels.snapshot()
+        val seen = SignalObservations.levels()
         val report = withContext(Dispatchers.IO) { readReport(access, seen) }
         if (report == null) {
             count.setText(R.string.signals_failed)
