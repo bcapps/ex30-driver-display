@@ -3,6 +3,7 @@ import json
 import time
 
 MAX_LINE = 4096
+HOLD_SECONDS = 5
 
 
 def parking_state(fields):
@@ -22,15 +23,20 @@ class Stream:
     def __init__(self):
         self.dark = True
         self.parked = None
+        self.fields = {}
         self.reset()
         self.last_frame = self.started
 
     def reset(self):
         self.buffer = bytearray()
-        self.fields = {}
+        # Keep the instruments steady during a brief reconnect, without freezing a lamp pulse.
+        if self.parked:
+            self.fields = {}
+        self.fields.pop("turn_signal_lights", None)
+        self.fields.pop("start_cue", None)
         self.live = False
         self.started = time.monotonic()
-        self.deadline = self.started + 3
+        self.deadline = self.started + HOLD_SECONDS
         self.awaiting_speed = True
 
     def feed(self, data):
@@ -62,6 +68,6 @@ class Stream:
             if type(fields.get("night_mode")) is bool:
                 self.dark = fields["night_mode"]
             self.live = True
-            self.deadline = now + 3
+            self.deadline = now + HOLD_SECONDS
         if len(self.buffer) > MAX_LINE:
             raise ValueError("Unterminated frame")

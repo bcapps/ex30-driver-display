@@ -9,12 +9,12 @@ import android.car.hardware.property.EvChargeState.STATE_UNKNOWN
 
 /** Vehicle timestamps and elapsedRealtimeNanos share the head unit's monotonic clock. */
 data class TimedReading(val value: Float, val measuredAtNs: Long) {
-    fun freshAt(nowNs: Long) = nowNs - measuredAtNs in 0 until 3_000_000_000L
+    fun freshAt(nowNs: Long) = nowNs - measuredAtNs in 0 until 5_000_000_000L
 }
 
 /** The main thread publishes immutable samples for the Bluetooth writer. */
 class VehicleStateRepository {
-    // Keep the last timestamp even when an unavailable event clears the displayed value.
+    // A gap must neither rewind the stream nor extend the last good reading.
     private val lastMeasured = mutableMapOf<Int, Long>()
 
     @Volatile var sample = DisplaySample()
@@ -26,13 +26,11 @@ class VehicleStateRepository {
     }
 
     fun updateTimed(id: Int, value: Float?, measuredAtNs: Long, nowNs: Long) {
-        if (measuredAtNs !in 1..nowNs) return update(id, null)
-        val last = lastMeasured[id]
-        if (last != null && (measuredAtNs < last || (measuredAtNs == last && value != null))) return
+        if (measuredAtNs !in 1..nowNs || measuredAtNs <= (lastMeasured[id] ?: 0L)) return
         lastMeasured[id] = measuredAtNs
-        val reading = value?.takeIf { it.isFinite() && (id != PERF_VEHICLE_SPEED_DISPLAY || it in -100f..100f) }
-            ?.let { TimedReading(it, measuredAtNs) }?.takeIf { it.freshAt(nowNs) }
-        update(id, reading)
+        if (value == null || !value.isFinite() || (id == PERF_VEHICLE_SPEED_DISPLAY && value !in -100f..100f)) return
+        val reading = TimedReading(value, measuredAtNs)
+        if (reading.freshAt(nowNs)) update(id, reading)
     }
 
     fun update(id: Int, raw: Any?) {

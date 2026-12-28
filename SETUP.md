@@ -55,7 +55,7 @@ In parked setup, the green dot appears when Android has written a snapshot to th
 
 | Group | How to read it |
 | --- | --- |
-| Time to connect | Both times start when the app starts looking for the Pi and include retries. **Bluetooth** ends when the socket connects. **Speed data** ends when Android sends the first fresh speed, including zero. **Waiting** means none has arrived yet. **Unavailable** means the speed feed stopped. |
+| Time to connect | Both times start when the app starts looking for the Pi and include retries. **Bluetooth** ends when the socket connects. **Speed data** shows **Waiting** until Android sends the first speed, including zero. The timing stays visible for the rest of the connection. |
 | App uptime | **Total** is the age of this app process, including deep sleep. **Active** counts time the bridge is enabled, including connection attempts, and excludes deep sleep. **CPU time** is the processor time used by the whole app. |
 | Last pause | Appears after the bridge resumes. **Duration** counts the full pause. **Android awake** counts time the head unit spent outside deep sleep. **CPU time** measures just this app’s work during the pause, including the transitions. |
 
@@ -84,7 +84,7 @@ journalctl -b -u ex30-display
 
 Startup begins with a small spinner on a dark screen. **Waiting for car** appears after six seconds if the display is still waiting for data. Pairing prompts appear immediately. The screen goes dark after 30 seconds without a snapshot.
 
-If the connection drops in D, R, N or while moving, a dash and **Reconnecting** stay on screen until data returns or 30 seconds have passed since the last snapshot. A parked disconnect puts the display to sleep immediately. Native HDMI enters standby and the Wayland fallback shows black. The Pi keeps listening while USB power is available. A new snapshot or a re-pair request wakes the screen.
+If the link drops while driving, the instruments stay in place for up to five seconds from the last snapshot. After that the Pi keeps the battery and range visible with a dash for speed. The panel sleeps after 30 seconds without data. A parked disconnect puts it to sleep immediately. Native HDMI enters standby and the Wayland fallback shows black. The Pi keeps listening while USB power is available. A new snapshot or a re-pair request wakes the screen.
 
 If the Pi goes dark while the EX30 shows charging progress, check the app’s status while parked. **Display asleep** means the app paused the link. **Waiting for display** means it is retrying. A green dot means Android wrote a snapshot, which does not confirm the Pi received it. The Pi can show charging without a speed reading.
 

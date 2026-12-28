@@ -397,7 +397,6 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         speed.text = when {
             connected == null -> "–"
             connected.firstSpeedMs == null -> getString(R.string.waiting_for_speed)
-            !connected.hasSpeed -> getString(R.string.speed_unavailable)
             else -> connectionTime(connected.firstSpeedMs)
         }
         val lastPause = BridgeService.runtime.lastPause

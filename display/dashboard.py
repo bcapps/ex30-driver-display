@@ -9,11 +9,13 @@ from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 
 from bluez import AdapterNotReady, Receiver
-from cluster import FaceTransition, RECONNECTING, STARTING, WAITING_FOR_CAR, draw
-from stream import Stream
+from cluster import FaceTransition, STARTING, WAITING_FOR_CAR, draw
+from stream import HOLD_SECONDS, Stream
 
 WAIT_SECONDS = 30
 QUIET_SECONDS = 6
+ENERGY_FIELDS = {"range_m_aaos", "distance_unit", "soc_aaos", "usable_capacity_wh", "pack_capacity_wh",
+                 "battery_low", "pack_temp_c"}
 
 
 def frame_painter(redraw, quit_loop):
@@ -64,7 +66,8 @@ def frame_painter(redraw, quit_loop):
     def paint(ctx, width, height, present=None):
         nonlocal last_status, timer
         start = time.monotonic()
-        elapsed = start - stream.last_frame
+        fields = stream.fields if stream.live else {}
+        refresh_in = None
         sleeping = False
         if stream.live:
             message = ""
@@ -73,12 +76,22 @@ def frame_painter(redraw, quit_loop):
             transition.progress(None)
             message = receiver.waiting if receiver else WAITING_FOR_CAR
             status = "Connection screen drawn"
-            if message == WAITING_FOR_CAR:
-                sleeping = stream.parked is True or elapsed >= WAIT_SECONDS
-                if stream.parked is False:
-                    message = RECONNECTING
-                elif elapsed < QUIET_SECONDS:
-                    message = STARTING
+        if message == WAITING_FOR_CAR:
+            elapsed = start - stream.last_frame
+            if stream.parked or elapsed >= WAIT_SECONDS:
+                sleeping = True
+            elif stream.fields:
+                # Stay on the driving face. A silent reconnect needs only two redraws.
+                message = ""
+                status = "Holding last dashboard"
+                if elapsed < HOLD_SECONDS:
+                    fields = stream.fields
+                    refresh_in = HOLD_SECONDS - elapsed
+                else:
+                    fields = {k: v for k, v in stream.fields.items() if k in ENERGY_FIELDS}
+                    refresh_in = WAIT_SECONDS - elapsed
+            elif elapsed < QUIET_SECONDS:
+                message = STARTING
         ctx.save()
         if rotation != "0":
             ctx.translate(*{"90": (width, 0), "180": (width, height), "270": (0, height)}[rotation])
@@ -91,7 +104,7 @@ def frame_painter(redraw, quit_loop):
             ctx.paint()
             animating = False
         else:
-            animating = draw(ctx, width, height, stream.fields, dark=stream.dark,
+            animating = draw(ctx, width, height, fields, dark=stream.dark,
                              message=message, transition=transition if stream.live else None)
         ctx.restore()
         if present:
@@ -108,8 +121,7 @@ def frame_painter(redraw, quit_loop):
             interval = (16 if stream.live else 33) if animating else 125
             delay = max(1, interval - int(1000 * (time.monotonic() - start)))
             timer = GLib.timeout_add(delay, refresh)
-        elif message == RECONNECTING and not sleeping:
-            # The reconnect screen is static. Only wake to put the panel in standby.
-            timer = GLib.timeout_add(math.ceil((WAIT_SECONDS - elapsed) * 1000), refresh)
+        elif refresh_in is not None:
+            timer = GLib.timeout_add(math.ceil(refresh_in * 1000), refresh)
 
     return paint

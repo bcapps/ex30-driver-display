@@ -13,12 +13,8 @@ internal sealed class DisplayLink(@get:StringRes val label: Int) {
     data class Connected(
         val bluetoothMs: Long,
         val firstSpeedMs: Long? = null,
-        val hasSpeed: Boolean = false,
     ) : DisplayLink(R.string.connected) {
-        fun sent(speedAvailable: Boolean, elapsedMs: Long): Connected = when {
-            speedAvailable == hasSpeed -> this
-            speedAvailable -> copy(hasSpeed = true, firstSpeedMs = firstSpeedMs ?: elapsedMs)
-            else -> copy(hasSpeed = false)
-        }
+        fun sent(hasSpeed: Boolean, elapsedMs: Long): Connected =
+            if (hasSpeed && firstSpeedMs == null) copy(firstSpeedMs = elapsedMs) else this
     }
 }

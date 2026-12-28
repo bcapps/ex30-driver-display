@@ -18,6 +18,8 @@ Missing fields clear the previous value. The property table lists the vehicle re
 
 Android sends `start_cue: "welcome"` for the initial stationary Park reading and `start_cue: "ready"` during the following shift into D or R at up to 5 km/h in either direction. Once that departure ends the field is omitted, including at later stops and on Bluetooth reconnects. The car app tracks the cue even while the Pi is disconnected.
 
-Android sends changed readings up to 20 times a second and a current snapshot at least once per second while connected. The Pi closes the connection and clears the instruments after three seconds without a valid snapshot. The same timeout applies while waiting for the first snapshot.
+Android sends changed readings up to 20 times a second and a current snapshot at least once per second while connected. The Pi closes a silent connection after five seconds without a valid snapshot, including while waiting for the first snapshot.
 
-Speed and battery power expire independently three seconds after their respective vehicle timestamps. Expired speed also clears `start_cue`. A newer timestamp refreshes an unchanged reading. Replayed timestamps and Bluetooth heartbeats cannot extend its lifetime. An unavailable reading disappears immediately and only a newer sample can restore it in the same vehicle subscription.
+Android holds speed and battery power independently for five seconds from the last valid measurement. Newer measurements refresh an unchanged value. Replayed timestamps and temporary gaps do not restart the timer. A missing speed also clears `start_cue`.
+
+After a driving disconnect the Pi holds the instruments until five seconds after the last snapshot. It drops turn pulses and the starting cue on disconnect. It retains the range and battery until the next snapshot or standby. A parked disconnect goes straight to standby.

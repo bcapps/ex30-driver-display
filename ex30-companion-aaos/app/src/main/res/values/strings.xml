@@ -21,7 +21,6 @@
     <string name="bluetooth">Bluetooth</string>
     <string name="speed_data">Speed data</string>
     <string name="waiting_for_speed">Waiting</string>
-    <string name="speed_unavailable">Unavailable</string>
     <string name="app_uptime">App uptime</string>
     <string name="total">Total</string>
     <string name="active">Active</string>

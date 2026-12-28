@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, Mock, patch
 import cairo
 
 try:
+    import cluster
     import dashboard
 except ModuleNotFoundError as error:
     if error.name not in ("dbus", "gi"):
@@ -111,8 +112,7 @@ class FrameTests(unittest.TestCase):
             with patch("cluster.paint_text") as text:
                 paint(ctx, 1280, 400, present)
             present.assert_called_with(True)
-            self.assertEqual([call.args[1] for call in text.call_args_list], ["–", "Reconnecting"])
-            self.assertEqual(glib.timeout_add.call_args.args[0], dashboard.WAIT_SECONDS * 1000)
+            self.assertEqual([call.args[1] for call in text.call_args_list], ["–"])
             clock.return_value += dashboard.WAIT_SECONDS
             paint(ctx, 1280, 400, present)
             present.assert_called_with(False)
@@ -120,6 +120,35 @@ class FrameTests(unittest.TestCase):
             stream.reset()
             paint(ctx, 1280, 400, present)
             present.assert_called_with(False)
+
+    @patch("dashboard.time.monotonic", return_value=0)
+    @patch("dashboard.GLib")
+    def test_driving_reconnect_holds_the_face_without_a_status_message(self, glib, clock):
+        stream = dashboard.Stream()
+        ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 1280, 400))
+        with patch.object(dashboard, "Stream", return_value=stream):
+            paint = dashboard.frame_painter(Mock(), Mock())
+        stream.feed(b'{"speed_unit":"mph","distance_unit":"mi","gear_selected":"D","speed_display_aaos":18,'
+                    b'"range_m_aaos":195000,"soc_aaos":49,"usable_capacity_wh":100,"battery_power_mw":-1700000}\n')
+        paint(ctx, 1280, 400)
+        before = bytes(ctx.get_target().get_data())
+        stream.reset()
+        clock.return_value = 4
+        paint(ctx, 1280, 400)
+        self.assertEqual(bytes(ctx.get_target().get_data()), before)
+        self.assertEqual(glib.timeout_add.call_args.args[0], 1000)
+
+        stream.reset()  # A new socket alone cannot extend the hold.
+        clock.return_value = 5
+        with patch("cluster.paint_text", wraps=cluster.paint_text) as text:
+            paint(ctx, 1280, 400)
+        labels = [call.args[1] for call in text.call_args_list]
+        self.assertEqual(labels, ["–", "121", "mi", "49", "%"])
+        self.assertEqual(glib.timeout_add.call_args.args[0], 25000)
+        stream.feed(b'{"speed_unit":"mph","distance_unit":"mi","gear_selected":"D","speed_display_aaos":2}\n')
+        with patch("cluster.paint_speed") as speed:
+            paint(ctx, 1280, 400)
+        self.assertEqual(speed.call_args.args[1], "4")
 
     @patch("dashboard.time.monotonic", return_value=0)
     @patch("dashboard.GLib")

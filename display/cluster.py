@@ -29,7 +29,6 @@ NIGHT = ("#10141b", "#ffffff", "#99a5b3", "#555b64", "#ff443e", "#69d99b")
 WELCOME_LABELS = ("Hello", "Brake and shift D/R to start")
 STARTING = "Starting"
 WAITING_FOR_CAR = "Waiting for car"
-RECONNECTING = "Reconnecting"
 CHARGE_TITLES = {
     "charging": "Charging", "plugged": "Plugged in", "waiting": "Waiting",
     "full": "Done", "fault": "Charging fault",
@@ -520,11 +519,6 @@ def draw(ctx, width, height, fields, *, dark=False, message="", transition=None)
     if isinstance(message, PairingPrompt):
         paint_text(ctx, "In the car, select", WIDTH / 2, HEIGHT / 2 - 20, 38, secondary, align=0.5)
         paint_text(ctx, message.device_name, WIDTH / 2, HEIGHT / 2 + 64, 72, ink, weight=MEDIUM, align=0.5)
-        ctx.restore()
-        return False
-    if message == RECONNECTING:
-        paint_text(ctx, "–", 954, 270, 196, ink, align=0.5)
-        paint_text(ctx, message, 954, 343, 38, secondary, align=0.5)
         ctx.restore()
         return False
     if message in (STARTING, WAITING_FOR_CAR):

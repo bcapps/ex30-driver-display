@@ -49,24 +49,26 @@ class VehicleStateRepositoryTest {
         assertEquals(26f, frameAt(5 * second).values[PERF_VEHICLE_SPEED_DISPLAY])
         repository.updateTimed(PERF_VEHICLE_SPEED_DISPLAY, 26f, 3 * second, 5 * second)
         repository.update(EV_CHARGE_PERCENT_LIMIT, 80f)
-        assertNull(frameAt(6 * second).values[PERF_VEHICLE_SPEED_DISPLAY])
-        repository.updateTimed(PERF_VEHICLE_SPEED_DISPLAY, -2f, 6 * second, 6 * second)
+        assertEquals(26f, frameAt(7 * second).values[PERF_VEHICLE_SPEED_DISPLAY])
+        assertNull(frameAt(8 * second).values[PERF_VEHICLE_SPEED_DISPLAY])
+        repository.updateTimed(PERF_VEHICLE_SPEED_DISPLAY, -2f, 8 * second, 8 * second)
         assertEquals(WireFieldMapper.Wire("speed_display_aaos", -2f),
-            WireFieldMapper.map(PERF_VEHICLE_SPEED_DISPLAY, frameAt(6 * second).values[PERF_VEHICLE_SPEED_DISPLAY]))
+            WireFieldMapper.map(PERF_VEHICLE_SPEED_DISPLAY, frameAt(8 * second).values[PERF_VEHICLE_SPEED_DISPLAY]))
         repository.update(PERF_VEHICLE_SPEED_DISPLAY, null)
-        assertNull(frameAt(6 * second).values[PERF_VEHICLE_SPEED_DISPLAY])
+        assertNull(frameAt(8 * second).values[PERF_VEHICLE_SPEED_DISPLAY])
     }
 
-    @Test fun invalidOrAlreadyExpiredSpeedIsUnavailable() {
+    @Test fun invalidReadingsCannotReplaceOrExtendTheLastGoodSpeed() {
         for (invalid in listOf(Float.NaN, Float.POSITIVE_INFINITY, 101f, -101f, null)) {
             repository.clear()
             repository.updateTimed(PERF_VEHICLE_SPEED_DISPLAY, 0f, 1, 1)
             repository.updateTimed(PERF_VEHICLE_SPEED_DISPLAY, invalid, 2, 2)
-            assertNull(repository.sample.values[PERF_VEHICLE_SPEED_DISPLAY])
+            assertEquals(0f, repository.sample.at(4_000_000_000L).values[PERF_VEHICLE_SPEED_DISPLAY])
+            assertNull(repository.sample.at(5_000_000_001L).values[PERF_VEHICLE_SPEED_DISPLAY])
         }
-        for (timestamp in listOf(0L, -1L, 1L, 5_000_000_000L)) {
+        for (timestamp in listOf(0L, -1L, 1L, 7_000_000_000L)) {
             repository.clear()
-            repository.updateTimed(PERF_VEHICLE_SPEED_DISPLAY, 10f, timestamp, 4_000_000_000L)
+            repository.updateTimed(PERF_VEHICLE_SPEED_DISPLAY, 10f, timestamp, 6_000_000_000L)
             assertNull(repository.sample.values[PERF_VEHICLE_SPEED_DISPLAY])
         }
     }
@@ -74,13 +76,10 @@ class VehicleStateRepositoryTest {
     @Test fun unavailableReadingKeepsItsTimestampUntilTheSubscriptionResets() {
         for (id in listOf(PERF_VEHICLE_SPEED_DISPLAY, EV_BATTERY_INSTANTANEOUS_CHARGE_RATE)) {
             repository.updateTimed(id, 24f, 10, 10)
-            repository.update(id, null)
-            repository.updateTimed(id, 15f, 9, 11)
-            repository.updateTimed(id, 24f, 10, 11)
-            assertNull(repository.sample.at(11).values[id])
             repository.updateTimed(id, null, 12, 12)
             repository.updateTimed(id, 16f, 11, 13)
-            assertNull(repository.sample.at(13).values[id])
+            repository.updateTimed(id, 10f, 12, 13)
+            assertEquals(24f, repository.sample.at(13).values[id])
             repository.updateTimed(id, 25f, 14, 14)
             assertEquals(25f, repository.sample.at(14).values[id])
             repository.clear()
@@ -97,20 +96,22 @@ class VehicleStateRepositoryTest {
         repository.updateTimed(PERF_VEHICLE_SPEED_DISPLAY, 0f, 3 * second, 3 * second)
         val first = repository.sample.at(3 * second)
         assertEquals(WireFieldMapper.Wire("battery_power_mw", 18_000_000f), WireFieldMapper.map(power, first.values[power]))
-        val expired = repository.sample.at(4 * second)
+        repository.updateTimed(power, null, 4 * second, 4 * second)
+        assertEquals(first, repository.sample.at(5 * second))
+        val expired = repository.sample.at(6 * second)
         assertNull(expired.values[power])
         assertEquals("welcome", expired.startCue)
         assertEquals(0f, expired.values[PERF_VEHICLE_SPEED_DISPLAY])
 
-        repository.updateTimed(power, -18_000_000f, 4 * second, 4 * second)
-        assertEquals(first, repository.sample.at(4 * second))
         repository.updateTimed(power, -18_000_000f, 6 * second, 6 * second)
-        val charging = repository.sample.at(8 * second)
+        assertEquals(first, repository.sample.at(6 * second))
+        repository.updateTimed(power, -18_000_000f, 8 * second, 8 * second)
+        val charging = repository.sample.at(12 * second)
         assertEquals(-18_000_000f, charging.values[power])
         assertNull(charging.values[PERF_VEHICLE_SPEED_DISPLAY])
         assertNull(charging.startCue)
-        repository.updateTimed(power, 0f, 6 * second, 8 * second)
-        assertEquals(mapOf(GEAR_SELECTION to GEAR_PARK), repository.sample.at(9 * second).values)
+        repository.updateTimed(power, 0f, 8 * second, 12 * second)
+        assertEquals(mapOf(GEAR_SELECTION to GEAR_PARK), repository.sample.at(13 * second).values)
     }
 
     @Test fun interruptedChargeWithCableAttachedRequiresANewEstimate() {
