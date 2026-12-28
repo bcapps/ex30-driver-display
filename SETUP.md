@@ -47,7 +47,7 @@ On later trips, the app connects in the background when Android reports the cent
 
 When the screen turns off, the app closes its Bluetooth connection, cancels retries, releases all vehicle subscriptions and clears the readings. This also applies while charging. The service listens for the center screen to wake, then reconnects with fresh readings. It requests no wake lock and schedules no wake-up alarms. [Android display state](https://developer.android.com/reference/android/view/Display#getState())
 
-After a head-unit reboot the service starts on the normal Android boot broadcast for the user. Force-stopping the Android app requires opening it again.
+After an app update or head-unit reboot, the service resumes automatically if a display is saved and Bluetooth access is granted. If the center screen is off, it waits for the screen to wake before reconnecting. Force-stopping the Android app requires opening it again.
 
 ## Connection and uptime
 
