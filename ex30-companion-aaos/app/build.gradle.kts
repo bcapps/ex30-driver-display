@@ -22,8 +22,8 @@ android {
         applicationId = "com.bcapps.ex30display"
         minSdk = 32
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.1.9"
+        versionCode = 11
+        versionName = "0.1.10"
     }
 
     signingConfigs {
