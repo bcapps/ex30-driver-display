@@ -26,7 +26,7 @@ internal class OnePedalDrive(
             // A cached read can also be older than the callback. Publish only once.
             val checked = read()
             val current = checked?.takeIf { it.timeNs >= event.timeNs } ?: event
-            SignalObservations.pedal(id, event.value, checked?.value, current.value)
+            SignalObservations.pedalResult(id, event.value, checked?.value, current.value)
             latestNs = current.timeNs
             publish(id, current.value)
         }

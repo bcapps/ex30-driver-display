@@ -18,6 +18,13 @@ import kotlinx.coroutines.withContext
 internal val <T> CarPropertyValue<T>.availableValue: T?
     get() = if (status == CarPropertyValue.STATUS_AVAILABLE) value else null
 
+internal fun CarPropertyManager.readPedal(id: Int): OnePedalDrive.Reading? = try {
+    val current = getProperty<Int>(id, 0)
+    OnePedalDrive.Reading(current.availableValue, current.timestamp)
+} catch (_: RuntimeException) {
+    null
+}
+
 /** Subscriptions and lifecycle callbacks run on the main looper. */
 class CarPropertyService(private val context: Context) {
     val readings = VehicleStateRepository()
@@ -96,24 +103,18 @@ class CarPropertyService(private val context: Context) {
         }
     }
 
-    private suspend fun CarPropertyManager.readPedal(id: Int) = withContext(Dispatchers.IO) {
-        try {
-            val current = getProperty<Int>(id, 0)
-            OnePedalDrive.Reading(current.availableValue, current.timestamp)
-        } catch (_: RuntimeException) {
-            null
-        }
-    }
-
     private fun publish(value: CarPropertyValue<*>) {
         val reading = value.availableValue
         when (val id = value.propertyId) {
             VehiclePropertyIds.IGNITION_STATE ->
-                SignalObservations.ignition.record(reading, value.timestamp, SystemClock.elapsedRealtimeNanos())
+                SignalObservations.ignition.record(ignitionName(reading), value.timestamp, SystemClock.elapsedRealtimeNanos())
             VehiclePropertyIds.VEHICLE_DRIVING_AUTOMATION_CURRENT_LEVEL -> SignalObservations.automation(reading)
             EV_BRAKE_REGENERATION_LEVEL, EV_REGENERATIVE_BRAKING_STATE -> {
                 val mgr = manager ?: return
-                opd.changed(id, OnePedalDrive.Reading(reading as? Int, value.timestamp)) { mgr.readPedal(id) }
+                val event = OnePedalDrive.Reading(reading as? Int, value.timestamp)
+                // Keep rapid changes even when the display only receives the final setting.
+                SignalObservations.pedalEvent(id, event, SystemClock.elapsedRealtimeNanos())
+                opd.changed(id, event) { withContext(Dispatchers.IO) { mgr.readPedal(id) } }
             }
             VehiclePropertyIds.PERF_VEHICLE_SPEED,
             VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY,

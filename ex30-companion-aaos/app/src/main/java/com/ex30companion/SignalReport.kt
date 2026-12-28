@@ -13,21 +13,31 @@ import java.util.Locale
 
 private val reportTime = DateTimeFormatter.ofPattern("HH:mm:ss.SSS", Locale.ROOT)
 
-internal class IgnitionHistory {
+internal fun ignitionName(value: Any?) = when (value) {
+    VehicleIgnitionState.UNDEFINED -> "UNDEFINED"
+    VehicleIgnitionState.LOCK -> "LOCK"
+    VehicleIgnitionState.OFF -> "OFF"
+    VehicleIgnitionState.ACC -> "ACC"
+    VehicleIgnitionState.ON -> "ON"
+    VehicleIgnitionState.START -> "START"
+    else -> null
+}
+
+private fun pedalSource(id: Int) = if (id == EV_BRAKE_REGENERATION_LEVEL) "LEVEL" else "STATE"
+
+internal fun pedalSnapshot(id: Int, reading: OnePedalDrive.Reading?, nowNs: Long, now: LocalTime = LocalTime.now()): String {
+    val age = if (reading?.value != null && reading.timeNs in 1..nowNs) {
+        "${(nowNs - reading.timeNs) / 1_000_000}MS"
+    } else "-"
+    return "${now.format(reportTime)} ${pedalSource(id)} ${reading?.value ?: "-"} AGE $age"
+}
+
+internal class SignalHistory {
     private val changes = ArrayDeque<Pair<String, LocalTime>>()
     private var latestNs = 0L
 
-    fun record(value: Any?, measuredNs: Long, nowNs: Long, now: LocalTime = LocalTime.now()) {
-        val state = when (value) {
-            VehicleIgnitionState.UNDEFINED -> "UNDEFINED"
-            VehicleIgnitionState.LOCK -> "LOCK"
-            VehicleIgnitionState.OFF -> "OFF"
-            VehicleIgnitionState.ACC -> "ACC"
-            VehicleIgnitionState.ON -> "ON"
-            VehicleIgnitionState.START -> "START"
-            else -> return
-        }
-        if (measuredNs <= latestNs || measuredNs > nowNs) return
+    fun record(state: String?, measuredNs: Long, nowNs: Long, now: LocalTime = LocalTime.now()) {
+        if (state == null || measuredNs <= latestNs || measuredNs > nowNs) return
         latestNs = measuredNs
         if (changes.lastOrNull()?.first == state) return
         // A subscription can replay a cached value. Use the car's event time.
@@ -42,7 +52,8 @@ internal class IgnitionHistory {
 internal object SignalObservations {
     private data class Drop(val description: String, val reconnect: String? = null)
 
-    val ignition = IgnitionHistory()
+    val ignition = SignalHistory()
+    private val pedalChanges = SignalHistory()
     private val seen = sortedSetOf<Int>()
     private var opd = "-"
     @Volatile private var lastDrop: Drop? = null
@@ -53,9 +64,13 @@ internal object SignalObservations {
 
     fun levels() = seen.toList()
 
-    fun pedal(id: Int, event: Int?, read: Int?, selected: Int?) {
-        val source = if (id == EV_BRAKE_REGENERATION_LEVEL) "LEVEL" else "STATE"
-        opd = "$source ${event ?: "-"}/${read ?: "-"}/${selected ?: "-"}"
+    fun pedalEvent(id: Int, event: OnePedalDrive.Reading, nowNs: Long, now: LocalTime = LocalTime.now()) {
+        val state = event.value?.let { "${pedalSource(id)} $it" }
+        pedalChanges.record(state, event.timeNs, nowNs, now)
+    }
+
+    fun pedalResult(id: Int, event: Int?, read: Int?, selected: Int?) {
+        opd = "${pedalSource(id)} ${event ?: "-"}/${read ?: "-"}/${selected ?: "-"}"
     }
 
     fun disconnected(next: DisplayLink, screen: Int?, now: LocalTime = LocalTime.now()) {
@@ -73,9 +88,10 @@ internal object SignalObservations {
         if (drop.reconnect == null) lastDrop = drop.copy(reconnect = now.format(reportTime))
     }
 
-    fun details(): String {
+    fun details(pedalNow: String): String {
         val drop = lastDrop
-        return "OPD $opd DROP ${drop?.description ?: "-"} RECONNECT ${drop?.reconnect ?: "-"} IGNITION ${ignition.summary()}"
+        return "OPD $opd CHANGES ${pedalChanges.summary()} NOW $pedalNow " +
+            "DROP ${drop?.description ?: "-"} RECONNECT ${drop?.reconnect ?: "-"} IGNITION ${ignition.summary()}"
     }
 }
 
@@ -86,6 +102,7 @@ internal class SignalReport(
     private val access: DrivingAccess,
     current: Int?,
     observations: List<Int>,
+    private val pedalNow: String = "-",
 ) {
     private val level = current?.takeIf { access == DrivingAccess.GRANTED && it in 0..5 }
     val seen = if (access == DrivingAccess.GRANTED) (observations + listOfNotNull(level)).distinct().sorted() else emptyList()
@@ -97,7 +114,7 @@ internal class SignalReport(
         val chunks = ids.sorted().chunked(56).ifEmpty { listOf(emptyList()) }
         val levels = seen.joinToString("/").ifEmpty { "-" }
         val header = "EX30 ${BuildConfig.VERSION_NAME} API $api DRIVING PERMISSION $access LEVEL ${level ?: "-"} " +
-            "SEEN $levels ${SignalObservations.details()}"
+            "SEEN $levels ${SignalObservations.details(pedalNow)}"
         return chunks.mapIndexed { index, chunk ->
             val properties = chunk.joinToString(" ") { it.toUInt().toString(16).uppercase() }
             "$header COUNT ${ids.size} PAGE ${index + 1}/${chunks.size} IDS $properties".trimEnd()
