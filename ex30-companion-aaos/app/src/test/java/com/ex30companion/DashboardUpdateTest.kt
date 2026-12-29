@@ -167,6 +167,31 @@ class DashboardUpdateTest {
         assertNull(session.next(true, 60000))
     }
 
+    @Test fun rejectedProbeRetriesFiveSecondsFromTheReply() {
+        receive("rejected") // No request in flight yet.
+        assertEquals("slots", session.next(false, 0)!!["update"])
+        receive("rejected", now = 250)
+        assertEquals(DashboardUpdate.Phase.Retrying, phase)
+        assertNull(session.next(true, 5249))
+        assertEquals("slots", session.next(true, 5250)!!["update"])
+        receive("rejected", now = 5500)
+        assertEquals(DashboardUpdate.Phase.Unavailable, phase)
+        assertTrue(session.status.value.canRetry)
+        assertNull(session.next(true, 15000))
+        session.retry()
+        assertEquals("slots", session.next(true, 15010)!!["update"])
+        receive("info", saved = 7)
+        assertEquals(DashboardUpdate.Phase.Saved, phase)
+    }
+
+    @Test fun rejectedProbeWithoutAPackageDoesNotOfferARetry() {
+        val check = DashboardUpdate()
+        check.next(false, 0)
+        check.reply("rejected", -1, -1, -1, "", 250)
+        assertEquals(DashboardUpdate.Phase.NoPackage, check.status.value.phase)
+        assertNull(check.next(true, 5250))
+    }
+
     private fun timeOutBothVersionChecks() {
         assertEquals("slots", session.next(true, 0)!!["update"])
         assertNull(session.next(true, 5000))

@@ -90,10 +90,18 @@ def main():
     loop = GLib.MainLoop()
     pending = False
 
+    def present(active):
+        try:
+            screen.present(active)
+        except Exception:
+            # Let Wayland retry this dashboard when only the HDMI backend failed.
+            dashboard_loader.stopped()
+            raise
+
     def frame():
         nonlocal pending
         pending = False
-        return draw(ctx, screen.width, screen.height, screen.present)
+        return draw(ctx, screen.width, screen.height, present)
 
     def redraw():
         nonlocal pending

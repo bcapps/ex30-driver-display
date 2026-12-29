@@ -19,11 +19,12 @@ ENERGY_FIELDS = {"range_m_aaos", "distance_unit", "soc_aaos", "usable_capacity_w
                  "battery_low", "pack_temp_c"}
 
 
-def frame_painter(redraw, stop):
+def frame_painter(redraw, stop, *, stream=None, on_live=presented):
     DBusGMainLoop(set_as_default=True)
     # An orderly service restart must not quarantine a working dashboard.
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, stop)
-    stream = Stream()
+    if stream is None:
+        stream = Stream()
     transition = FaceTransition()
     receiver = None
     last_status = None
@@ -114,7 +115,7 @@ def frame_painter(redraw, stop):
         if status != last_status:
             print(status, flush=True)
             if stream.live:
-                presented()
+                on_live()
             if last_status is None:
                 GLib.idle_add(start_bluetooth)
             last_status = status

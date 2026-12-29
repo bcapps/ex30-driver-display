@@ -35,6 +35,8 @@ def session(redraw, quit_loop):
     """Propagate callback failures out of either display loop before clearing the launch marker."""
     activate()
     from dashboard import frame_painter
+    from stream import Stream
+    from updates import presented
 
     failure = None
 
@@ -44,7 +46,8 @@ def session(redraw, quit_loop):
             failure = error
         quit_loop()
 
-    paint = frame_painter(redraw, stop)
+    # Require the same live-frame callback from installed slots as from incoming builds.
+    paint = frame_painter(redraw, stop, stream=Stream(), on_live=presented)
 
     def draw(*args):
         try:
@@ -121,23 +124,33 @@ def activate():
 def smoke_test(data):
     load(data)
     import cairo
-    import cluster
     import dashboard
     from stream import Stream
 
-    if not callable(dashboard.frame_painter):
-        raise ValueError("No frame painter")
+    confirmed = False
+
+    def on_live():
+        nonlocal confirmed
+        confirmed = True
+
     surface = cairo.ImageSurface(cairo.FORMAT_RGB24, 1280, 400)
     context = cairo.Context(surface)
     stream = Stream()
-    transition = cluster.FaceTransition()
+    # Exercise the real painter without running the GLib loop or starting Bluetooth.
+    paint = dashboard.frame_painter(lambda: None, lambda: None, stream=stream, on_live=on_live)
+    paint(context, 1280, 400)
+    if confirmed:
+        raise ValueError("Dashboard confirmed before a live frame")
     for gear, speed in (("P", 0), ("D", 22), ("R", -1)):
-        fields = dict(speed_unit="mph", distance_unit="mi", gear_selected=gear, speed_display_aaos=speed)
+        fields = dict(speed_unit="mph", distance_unit="mi", gear_selected=gear,
+                      speed_display_aaos=speed, night_mode=gear == "D")
         observed = []
         stream.feed(json.dumps(fields).encode() + b"\n", observed.append)
         if stream.fields != fields or observed != [fields]:
             raise ValueError("Invalid snapshot")
-        cluster.draw(context, 1280, 400, stream.fields, dark=gear == "D", transition=transition)
+        paint(context, 1280, 400)
+        if not confirmed:
+            raise ValueError("Dashboard did not confirm a live frame")
 
 
 if __name__ == "__main__":

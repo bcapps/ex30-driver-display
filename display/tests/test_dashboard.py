@@ -17,11 +17,11 @@ except ModuleNotFoundError as error:
 @unittest.skipIf(dashboard is None, "The Pi frontend uses Linux D-Bus and GLib")
 class FrameTests(unittest.TestCase):
     @patch("dashboard.GLib")
-    @patch("dashboard.presented")
-    def test_only_a_successfully_presented_live_frame_can_confirm_a_trial(self, presented, glib):
+    def test_only_a_successfully_presented_live_frame_can_confirm_a_trial(self, glib):
         stream = dashboard.Stream()
-        with patch.object(dashboard, "Stream", return_value=stream), patch.object(dashboard, "draw", return_value=False):
-            paint = dashboard.frame_painter(Mock(), Mock())
+        presented = Mock()
+        with patch.object(dashboard, "draw", return_value=False):
+            paint = dashboard.frame_painter(Mock(), Mock(), stream=stream, on_live=presented)
             ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 96, 24))
             paint(ctx, 96, 24, Mock())
             stream.feed(b'{"speed_unit":"mph","distance_unit":"mi","gear_selected":"P"}\n')
@@ -94,9 +94,8 @@ class FrameTests(unittest.TestCase):
         stream = dashboard.Stream()
         present = Mock()
         ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 96, 24))
-        with patch.object(dashboard, "Stream", return_value=stream), patch.object(dashboard, "Receiver") as receiver, \
-                patch.object(dashboard.dbus, "SystemBus"):
-            paint = dashboard.frame_painter(Mock(), Mock())
+        with patch.object(dashboard, "Receiver") as receiver, patch.object(dashboard.dbus, "SystemBus"):
+            paint = dashboard.frame_painter(Mock(), Mock(), stream=stream)
             paint(ctx, 96, 24, present)
             glib.idle_add.call_args.args[0]()
             receiver.return_value.waiting = dashboard.WAITING_FOR_CAR
@@ -121,8 +120,7 @@ class FrameTests(unittest.TestCase):
     def test_startup_delays_text_but_immediately_follows_the_car_theme(self, glib, clock):
         stream = dashboard.Stream()
         ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 1280, 400))
-        with patch.object(dashboard, "Stream", return_value=stream):
-            paint = dashboard.frame_painter(Mock(), Mock())
+        paint = dashboard.frame_painter(Mock(), Mock(), stream=stream)
         with patch("cluster.paint_text") as text:
             for clock.return_value in (0, dashboard.QUIET_SECONDS - 0.1):
                 paint(ctx, 1280, 400)
@@ -142,8 +140,7 @@ class FrameTests(unittest.TestCase):
         stream = dashboard.Stream()
         present = Mock()
         ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 1280, 400))
-        with patch.object(dashboard, "Stream", return_value=stream):
-            paint = dashboard.frame_painter(Mock(), Mock())
+        paint = dashboard.frame_painter(Mock(), Mock(), stream=stream)
         for driving in (b'"gear_selected":"D"', b'"gear_selected":"R"', b'"gear_selected":"N"',
                         b'"gear_selected":"P","speed_display_aaos":2'):
             # The final partial snapshot may arrive in the same socket read.
@@ -169,8 +166,7 @@ class FrameTests(unittest.TestCase):
     def test_driving_reconnect_holds_the_face_without_a_status_message(self, glib, clock):
         stream = dashboard.Stream()
         ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 1280, 400))
-        with patch.object(dashboard, "Stream", return_value=stream):
-            paint = dashboard.frame_painter(Mock(), Mock())
+        paint = dashboard.frame_painter(Mock(), Mock(), stream=stream)
         stream.feed(b'{"speed_unit":"mph","distance_unit":"mi","gear_selected":"D","speed_display_aaos":18,'
                     b'"range_m_aaos":195000,"soc_aaos":49,"usable_capacity_wh":100,"battery_power_mw":-1700000}\n')
         paint(ctx, 1280, 400)
@@ -199,8 +195,7 @@ class FrameTests(unittest.TestCase):
         stream = dashboard.Stream()
         present = Mock()
         ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 96, 24))
-        with patch.object(dashboard, "Stream", return_value=stream):
-            paint = dashboard.frame_painter(Mock(), Mock())
+        paint = dashboard.frame_painter(Mock(), Mock(), stream=stream)
         for start in (0, 100):
             clock.return_value = start
             if start:
@@ -222,6 +217,22 @@ class FrameTests(unittest.TestCase):
                         b'"charge_state":"charging","soc_aaos":61500,"usable_capacity_wh":150000}\n')
             paint(ctx, 96, 24, present)
             present.assert_called_with(True)
+
+    @patch("dashboard.GLib")
+    def test_hdmi_failure_leaves_the_same_dashboard_eligible_for_wayland(self, glib):
+        with patch.dict("sys.modules", pykms=Mock()):
+            import native
+        with patch.object(native, "Screen") as screen, patch.object(native, "GLib", glib), \
+                patch.object(dashboard_loader, "activate"), patch.object(dashboard_loader, "active", 8), \
+                patch.object(dashboard_loader, "attempt") as attempt:
+            screen.return_value.surface = cairo.ImageSurface(cairo.FORMAT_RGB24, 96, 24)
+            screen.return_value.width, screen.return_value.height = 96, 24
+            screen.return_value.present.side_effect = RuntimeError("KMS display commit failed")
+            glib.MainLoop.return_value.run.side_effect = lambda: glib.idle_add.call_args.args[0]()
+            with self.assertRaisesRegex(RuntimeError, "KMS display commit failed"):
+                native.main()
+            attempt.assert_called_once_with(8)
+            attempt.return_value.unlink.assert_called_once_with(missing_ok=True)
 
     def test_hdmi_standby_and_wake_use_modesets(self):
         kms = MagicMock()

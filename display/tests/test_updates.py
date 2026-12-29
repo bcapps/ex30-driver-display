@@ -481,6 +481,18 @@ class DashboardTests(unittest.TestCase):
             self.transfer.info()
             self.reply.assert_called_with("start_failed", active=0, saved=7)
 
+    def test_installed_dashboard_without_a_live_callback_falls_back(self):
+        save_dashboard.save(self.data)
+        incompatible = Mock(frame_painter=lambda redraw, stop, *, stream: Mock())
+        with patch.dict(os.environ, RUNTIME_DIRECTORY=str(self.home)), patch.object(dashboard_loader, "load"):
+            with patch.dict(sys.modules, dashboard=incompatible), self.assertRaises(TypeError):
+                with dashboard_loader.session(Mock(), Mock()):
+                    self.fail("Incompatible dashboard started")
+            dashboard_loader.activate()
+            self.assertEqual(dashboard_loader.active, 0)
+            self.show_live_frame()
+            self.assertEqual(slots.read()[0].status, "failed")
+
     def show_live_frame(self):
         with patch.object(updates, "write", side_effect=save_dashboard.record) as write:
             updates.presented()
@@ -540,14 +552,26 @@ class DashboardTests(unittest.TestCase):
         for name in ("bundle", "dashboard_loader", "bluez", "recovery", "updates", "slots"):
             shutil.copy(bundle.APP / f"{name}.py", self.home)
         (self.home / "fonts").symlink_to(bundle.APP / "fonts")
+
+        def assert_rejected(data, reason):
+            result = subprocess.run([sys.executable, "-EsB", self.home / "dashboard_loader.py"],
+                                    input=data, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(reason, result.stderr)
+
         with patch.object(updates, "APP", self.home):
             self.assertEqual(updates.check(self.data), self.digest)
-            with patch.object(bundle, "MODULES", ("stream", "dashboard")):
-                invalid = bundle.pack(self.key, 8)
-            result = subprocess.run([sys.executable, "-EsB", self.home / "dashboard_loader.py"],
-                                    input=invalid, capture_output=True)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn(b"Unexpected dashboard files", result.stderr)
+        with patch.object(bundle, "MODULES", ("stream", "dashboard")):
+            assert_rejected(bundle.pack(self.key, 8), b"Unexpected dashboard files")
+
+        for name in ("stream", "cluster"):
+            shutil.copy(bundle.APP / f"{name}.py", self.home)
+        with patch.object(bundle, "APP", self.home):
+            painter = self.home / "dashboard.py"
+            painter.write_text("def frame_painter(*args, **kwargs):\n    return lambda *args: None\n")
+            assert_rejected(bundle.pack(self.key, 9), b"did not confirm a live frame")
+            painter.write_text("def frame_painter(*args, on_live, **kwargs):\n    return lambda *args: on_live()\n")
+            assert_rejected(bundle.pack(self.key, 10), b"confirmed before a live frame")
 
 
 class RemountTests(unittest.TestCase):

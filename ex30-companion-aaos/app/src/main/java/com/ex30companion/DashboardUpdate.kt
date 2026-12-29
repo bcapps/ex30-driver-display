@@ -38,6 +38,7 @@ internal class DashboardUpdate private constructor(private val bytes: ByteArray,
     }
 
     private fun fail(now: Long, reason: Phase = Phase.Failed) {
+        if (build == null) return setPhase(Phase.NoPackage)
         if (retried) return setPhase(reason)
         retried = true
         deadline = now + 5_000
@@ -73,7 +74,10 @@ internal class DashboardUpdate private constructor(private val bytes: ByteArray,
             }
             "next" -> if (phase == Phase.Sending && offset == sent) acknowledged = true
             "ready" -> if (phase == Phase.Checking && hash == digest) acknowledged = true
-            "rejected" -> if (progress.value.busy) fail(now)
+            "rejected" -> when {
+                phase == Phase.Probing && deadline != 0L -> fail(now, Phase.Unavailable)
+                progress.value.busy -> fail(now)
+            }
         }
     }
 
@@ -83,7 +87,7 @@ internal class DashboardUpdate private constructor(private val bytes: ByteArray,
         if (phase == Phase.Probing || progress.value.writing) {
             if (now < deadline) return null
             if (deadline != 0L && phase != Phase.Saving) {
-                if (build == null) setPhase(Phase.NoPackage) else fail(now, Phase.Unavailable)
+                fail(now, Phase.Unavailable)
                 return null
             }
             // A lost save receipt is ambiguous. Only ask which version is on disk.

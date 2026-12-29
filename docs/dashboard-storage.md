@@ -41,6 +41,8 @@ Expect `overlay` for the running root, `ro` for the underlying root and boot, an
 
 ## Recovery
 
-The Pi verifies both slots on startup and tries the newest eligible build. A live frame confirms that the dashboard works. If a trial crashes, the display service tries the other slot, then the built-in dashboard. Once the fallback draws live readings, the Pi records the failed trial so it can skip it on future boots.
+The Pi verifies both slots on startup and tries the newest eligible build. A live frame confirms that the dashboard works. If native HDMI presentation fails, the Pi retries the same dashboard through Wayland.
+
+If the dashboard itself crashes, the display service tries the other slot, then the built-in dashboard. Once the fallback draws live readings, the Pi records the failed build so it can skip it on future boots.
 
 After a power cut, [ext4 can replay its journal](https://www.kernel.org/doc/html/latest/admin-guide/ext4.html). The loader ignores temporary files and invalid signatures. The car checks the saved build on reconnect. Both slots share the same physical card, so keep a backup in case the card itself fails.
