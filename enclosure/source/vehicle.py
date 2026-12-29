@@ -1,4 +1,4 @@
-"""Prepare the optional, private vehicle layer from the original 2024 Ultra scan."""
+"""Read the 2024 Ultra scan and export viewer layers in the shared coordinate frame."""
 
 import hashlib
 import json
@@ -55,11 +55,10 @@ def mesh(points, faces, labels, name):
     return tm.Trimesh(points[used], local.reshape(-1, 3), process=False)
 
 
-def export(path):
-    scan = read_scan(path)
+def write_scene(bodies, out):
     scene = tm.Scene()
-    for name, (_, color) in GROUPS.items():
-        body = mesh(*scan, name)
+    for name, body in bodies.items():
+        color = GROUPS[name][1]
         # glTF is in meters, with Y up and +Z toward the driver's seat.
         body.vertices = body.vertices[:, [1, 2, 0]] * 0.001
         values = np.array(list(bytes.fromhex(color))) / 255
@@ -74,10 +73,14 @@ def export(path):
         body.visual = tm.visual.TextureVisuals(material=mat)
         scene.add_geometry(body, node_name=name, geom_name=name, metadata={"group": name})
         print(name, len(body.faces))
-    out = ROOT / "build/vehicle.glb"
     out.parent.mkdir(exist_ok=True)
     scene.export(out, include_normals=True)
     print(out)
+
+
+def export(path):
+    scan = read_scan(path)
+    write_scene({name: mesh(*scan, name) for name in GROUPS}, ROOT / "build/vehicle.glb")
 
 
 if __name__ == "__main__":

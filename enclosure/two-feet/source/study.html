@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EX30 · Driver display</title>
+<style>
+*{box-sizing:border-box}
+:root{font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#152934;background:#f3f5f5;--teal:#006b63;--line:#dbe3e6;--text:#435764}
+body{margin:0 auto;max-width:1510px;padding:clamp(14px,2.8vw,42px);color-scheme:light}
+header,.row,.bar,.options,.band,.layers,footer,.tools,.title{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header,.bar,.row,.band,footer{justify-content:space-between}
+header{margin-bottom:18px;gap:12px}
+h1,h2,p,dl,dd{margin:0}h1{font-size:clamp(24px,2.25vw,32px);letter-spacing:-.045em;font-weight:620;line-height:1.25}
+h1 span{color:var(--teal);font-weight:700}
+button,input,select,summary{font:inherit;cursor:pointer}
+button,select,.action,summary{font-size:14px;color:var(--text);background:transparent;font-weight:550;border:0;border-radius:9px;padding:9px 13px;line-height:1.4;white-space:nowrap}
+button:hover,.action:hover,summary:hover{background:#edf3f2}
+button[aria-pressed=true]{background:#203846;color:white}
+.options{padding:4px;border-radius:13px;background:#e0e8e8;gap:2px}
+.options button{min-width:60px;font-variant-numeric:tabular-nums}
+.options button[aria-pressed=true]{color:white;background:var(--teal);box-shadow:0 1px 4px #003b3517}
+button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #008985;outline-offset:2px}
+main{background:#fff;border:1px solid var(--line);border-radius:17px;overflow:hidden;box-shadow:0 4px 15px #16374905}
+.bar{padding:11px 14px;gap:8px}
+#views{display:flex;gap:2px;flex-wrap:wrap}
+.bar button{font-size:13.5px}
+select{border:1px solid var(--line);padding:8px 26px 8px 11px;max-width:100%;background:white}
+.tools{gap:6px}
+.tools button,.action{display:inline-flex;align-items:center;gap:7px}
+svg.icon{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#stage{position:relative;height:clamp(375px,calc(100svh - 292px),780px);background:radial-gradient(ellipse at 55% 38%,#f6f9fa,#dbe4eb);overflow:hidden;isolation:isolate}
+#stage>canvas,#diagram{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#stage>canvas:active{cursor:grabbing}
+#diagram{cursor:default}
+#status{position:absolute;bottom:16px;left:16px;font-size:12px;color:#243743;background:#ffffffeb;border-radius:20px;padding:5px 11px;pointer-events:none;box-shadow:0 1px 4px #20364114}
+#status:empty{display:none}
+#flat{display:flex;align-items:center;justify-content:center;position:absolute;inset:0}
+#flat canvas{width:88%;max-width:calc((100svh - 312px)*3.2);height:auto;background:#34414a;outline:10px solid #272f36;border-radius:2px}
+.band{padding:9px 15px;gap:8px}
+.layers{gap:18px}
+.layers label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);cursor:pointer}
+input{accent-color:var(--teal);margin:0}
+input[type=checkbox]{width:15px;height:15px}
+details{position:relative}
+summary{color:var(--teal);list-style:none;padding:8px}
+summary::-webkit-details-marker{display:none}
+summary::after{display:inline-block;content:"";width:6px;height:6px;border-right:1.5px solid;border-bottom:1.5px solid;transform:rotate(45deg);vertical-align:3px;margin:0 4px 0 11px}
+details[open] summary::after{transform:rotate(225deg);vertical-align:0}
+#details{margin-left:auto}
+#info{border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:clamp(22px,4vw,56px);padding:21px 25px 23px;color:var(--text)}
+h2{font-size:15px;font-weight:620;color:#182d3b;margin-bottom:9px}
+dl{font-size:13.5px}
+dl .row{padding:5px 0;border-bottom:1px solid #eef2f3}
+dd,output{font-weight:600;font-variant-numeric:tabular-nums;color:#1d3441}
+.panel .row{margin-bottom:8px;font-size:14px}
+.panel h2{margin:0}
+.panel select{font-size:13px;padding:6px 9px}
+.panel input{width:100%;display:block;margin:8px 0 13px}
+.panel p{font-size:13px;margin-top:7px}
+#shiftNote{color:var(--teal);font-weight:550}
+footer{margin:11px 0;color:#52646f;font-size:13px}
+.action{color:var(--teal);text-decoration:none;padding:7px 9px;font-size:13px}
+footer p{padding-left:3px}
+[hidden]{display:none!important}
+@media(max-width:870px){
+ .bar,.band{padding:10px}
+ #stage{height:clamp(340px,52vw,480px)}
+ #views button{padding:9px}
+ .layers{gap:12px}
+ .tools button{padding:8px}
+ #info{padding:17px}
+}
+@media(max-width:640px){
+ body{padding:11px}
+ header{margin:6px 1px 12px}
+ .options{width:100%;flex-wrap:nowrap}
+ .options button{padding:9px 8px;flex:auto;min-width:0;font-size:13.5px}
+ .bar{padding:7px;gap:5px}
+ #views{width:100%;overflow-x:auto;flex-wrap:nowrap}
+ #views button{font-size:12px;flex:1 0 auto;padding:9px 7px}
+ .tools{justify-content:space-between;width:100%}
+ .tools button,.tools select{font-size:12.5px}
+ .layers{width:100%;justify-content:space-between;gap:4px}
+ .layers label{font-size:12px;gap:4px}
+ #stage{height:clamp(256px,71vw,360px)}
+ #info{grid-template-columns:1fr}
+ .band{padding:13px 11px 7px}
+ .band summary{font-size:13px;padding:6px 1px}
+ footer{gap:3px;margin:8px 0}footer p{font-size:12px}
+ .action{padding:7px 4px}
+}
+</style>
+</head>
+<body>
+<header>
+<h1><span>EX30</span> Driver display</h1>
+<div id="angles" class="options" role="group" aria-label="Tilt toward the windshield">
+<button data-angle="3">3°</button>
+<button data-angle="8">8°</button>
+<button data-angle="10" aria-pressed="true">10°</button>
+<button data-angle="10-high">10° +1 mm</button>
+</div>
+</header>
+<main>
+<div class="bar">
+<div id="views" role="group" aria-label="View">
+<button data-mode="driver" aria-pressed="true">Driver</button>
+<button data-mode="front">Assembly</button>
+<button data-mode="section">Side</button>
+<button data-mode="gap">Gap</button>
+<button data-mode="foot">Foot</button>
+<button data-mode="power">Cable</button>
+</div>
+<div class="tools">
+<select id="frame" aria-label="Display example"></select>
+<button id="reset"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M3.5 11a8.5 8.5 0 1 1 2.7 7.3M3.5 4v7h7"/></svg>Reset view</button>
+</div>
+</div>
+<div id="stage">
+<div id="flat" hidden><canvas width="1280" height="400" aria-label="Screen visibility through the steering wheel"></canvas></div>
+<svg id="diagram" hidden viewBox="-84 -102 165 146"></svg>
+<span role="status" id="status">Loading 3D…</span>
+</div>
+<div class="band">
+<div class="layers" id="toggles">
+<label><input id="wheel" type="checkbox" checked>Wheel</label>
+<label><input id="sensor" type="checkbox" checked>Camera cover</label>
+<label><input id="dash" type="checkbox" checked>Dash</label>
+<label><input id="cut" type="checkbox">Cutaway</label>
+</div>
+<details id="details"><summary aria-controls="info">Fit details</summary></details>
+</div>
+<div id="info" hidden>
+<section>
+<h2>At rest</h2>
+<dl>
+<div class="row"><dt>Bottom edge above dash lip</dt><dd id="z"></dd></div>
+<div class="row"><dt>Top setback</dt><dd id="top"></dd></div>
+<div class="row"><dt>Case to camera cover</dt><dd id="gap"></dd></div>
+<div class="row"><dt>Glass to camera cover</dt><dd id="glass"></dd></div>
+<div class="row"><dt>Case to dash</dt><dd id="body"></dd></div>
+<div class="row"><dt>Cable to dash</dt><dd id="lead"></dd></div>
+</dl>
+</section>
+<section class="panel">
+<div class="row"><h2>Column movement</h2><select id="axis" aria-label="Direction"><option value="down">Down</option><option value="in">Toward dash</option><option value="both">Down + in</option></select></div>
+<div class="row"><label id="shiftLabel" for="amount">Shift</label><output id="movement" for="amount"></output></div>
+<input type="range" id="amount" min="0" max="6" step=".1" value="0">
+<p id="shiftNote" aria-live="polite"></p>
+<p>Simulated straight travel with a fixed cable shape. The scan captures one column position.</p>
+<p>The two lined feet rest on the camera cover. They do not secure the display.</p>
+</section>
+</div>
+</main>
+<footer>
+<p>2024 Ultra __REFERENCE__ · Parked fit check only</p>
+<div class="row">
+<a class="action" id="paper" href="EX30-cardboard.pdf" target="_blank" rel="noopener"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6m0 8h3v-7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v7h3m0-3h12v7H6zm11-3h1"/></svg>Cardboard PDF</a>
+<a class="action" id="step" href="EX30-10.step" download><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>STEP file</a>
+</div>
+</footer>
+<script id="data" type="application/json">__DATA__</script>
+<script id="base" type="text/plain">__BASE__</script>
+<script id="eight" type="text/plain">__EIGHT__</script>
+<script id="ten" type="text/plain">__TEN__</script>
+<script id="high" type="text/plain">__HIGH__</script>
+<script id="car" type="text/plain">__CAR__</script>
+<script>__SCRIPT__</script>
+</body></html>

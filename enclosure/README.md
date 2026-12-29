@@ -1,5 +1,9 @@
 # EX30 display enclosure
 
+For the **10° two-foot prototype**, [open the fit study](two-feet/README.md), [download the offline viewer](two-feet/EX30-fit.html) or [print the two-sheet tab-and-slot template](two-feet/EX30-cardboard.pdf). The same face works with the 10°, raised 10° and 8° ribs.
+
+## 3° reference
+
 **3° back, with the top 4.0 mm closer to the windshield.** The two keyed supports set the tilt for the 7.9-inch display and Pi 4B. All measurements are in millimeters.
 
 [Print the cardboard test](EX30-cardboard.pdf) · [Open the STEP assembly](cad/Display_in_EX30.step) · [See the view through the wheel](viewer/views/3deg/park.png) · [Inspect the supports](viewer/views/3deg/shoes.png)
@@ -14,7 +18,7 @@
 2. Cut A and B from page 1. Glue them to opposite sides of cereal-box card with their tops aligned. Aim for 0.6 mm including the paper. The back guide is mirrored.
 3. Check R against the page 3 outline. Tape R, C and L perpendicular to B, matching each blue edge to its line and each short tick to the bottom. The feet are 93 mm apart. Add T for the tight dash corner and P for the power cable.
 4. For the depth check, line up the paper pointer on C as shown on page 4. The tip marks the center dash lip, 23.35 mm toward the windshield and 15 mm below the lower rim. The green tips should follow the camera cover. Compare both gaps with the 3 mm strip held alongside.
-5. For a sightline check, have a helper hold the card centered with the vehicle parked and off. Check PARK in the top right, the speed and range from your driving position with each eye. Note any rocking, unequal gaps or clipped text. A side photo with a ruler makes a useful comparison.
+5. For a sightline check, have a helper hold the card centered with the vehicle parked and off. Check PARK in the top right, the speed and range from your usual driving position. Note any rocking, unequal gaps or clipped text. A side photo with a ruler makes a useful comparison.
 
 Keep the dashboard clear. Remove the mock-up before operating the wheel or moving the car. This is a hand-held visual check and bench prototype. The design lacks verified retention, airbag clearance, steering travel and driver monitoring coverage. See the [EX30 owner's manual](https://www.volvocars.com/static/support-content/pdfs/uk_en-GB_ex30_2024_UM_b715c9c58b848a9d52f1dee0383783f0.pdf#page=113) and [driver monitoring guidance](https://www.volvocars.com/us/support/car/ex30/article/47d2c97fd33effd3c0a8cc3718c999b7-c3a4bab1efeb951fc0a8b09723381172-8664b2fa77a7e089c0a8296870d1a409/).
 

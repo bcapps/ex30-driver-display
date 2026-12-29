@@ -1,0 +1,79 @@
+{
+  "back_deg": 10,
+  "rim_x": 24.55,
+  "rim_z": 13.5,
+  "gaps": {
+    "Lens": {
+      "dash": 19.514417090706576,
+      "wheel": 72.36261002413323,
+      "sensor": 3.6523358121972915
+    },
+    "Straight_plug": {
+      "dash": 3.9423843751448473,
+      "wheel": 89.4531942504982,
+      "sensor": 18.721442945429143
+    },
+    "Drop_lead": {
+      "dash": 3.1377455418167775,
+      "wheel": 82.7919667314258,
+      "sensor": 5.504362643764101
+    },
+    "Shoe_L": {
+      "dash": 7.535898608688165,
+      "wheel": 74.82282259611499,
+      "sensor": 1.7822423281074617
+    },
+    "Liner_L": {
+      "dash": 22.088878237224346,
+      "wheel": 78.79024441504487,
+      "sensor": 0.0
+    },
+    "Shoe_R": {
+      "dash": 6.680971743115982,
+      "wheel": 74.6014605509879,
+      "sensor": 1.7115334243359723
+    },
+    "Liner_R": {
+      "dash": 22.378855530187288,
+      "wheel": 78.7150658309999,
+      "sensor": 0.0
+    },
+    "Rigid": {
+      "dash": 3.0643705013829625,
+      "wheel": 71.04460643139696,
+      "sensor": 1.017080875016618
+    }
+  },
+  "travel": {
+    "diagonal": 2.382061809369092,
+    "down": 3.2440439788140587,
+    "toward_windshield": 3.5936562505955907
+  },
+  "sightlines": [
+    {
+      "height": -10,
+      "union_hidden": 0,
+      "park_hidden": 0
+    },
+    {
+      "height": 0,
+      "union_hidden": 0,
+      "park_hidden": 0
+    },
+    {
+      "height": 2,
+      "union_hidden": 0,
+      "park_hidden": 0
+    },
+    {
+      "height": 5,
+      "union_hidden": 0,
+      "park_hidden": 0
+    },
+    {
+      "height": 10,
+      "union_hidden": 0,
+      "park_hidden": 0
+    }
+  ]
+}

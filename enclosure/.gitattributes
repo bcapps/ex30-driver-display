@@ -5,3 +5,5 @@
 *.3mf binary
 *.glb binary
 *.pdf binary
+# The self-contained viewer is generated from two-feet/source.
+two-feet/EX30-fit.html binary linguist-generated=true
