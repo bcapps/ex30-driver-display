@@ -8,7 +8,6 @@ import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.os.SystemClock
 import android.util.Log
-import android.view.Display
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,6 +28,7 @@ import java.util.UUID
 @SuppressLint("MissingPermission") // BridgeService checks BLUETOOTH_CONNECT before starting.
 class BridgeClient(private val context: Context, private val adapter: BluetoothAdapter,
                    private val readings: VehicleStateRepository) {
+    private val displays = context.getSystemService(DisplayManager::class.java)
     private val scope = CoroutineScope(Dispatchers.IO)
     private var target: String? = null
     private var job: Job? = null
@@ -61,7 +61,8 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
 
     @Synchronized
     private fun open(address: String, worker: Job): BluetoothSocket? {
-        if (!worker.isActive) return null
+        // The two-second grace period protects an existing link only.
+        if (!worker.isActive || !screenAwake(displays.centerScreenState)) return null
         if (!adapter.isEnabled) {
             updateState(DisplayLink.RadioOff)
             return null
@@ -82,11 +83,11 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
     }
 
     private fun updateState(state: DisplayLink) {
-        if (state is DisplayLink.Connected) {
-            SignalObservations.connected()
-        } else if (linkState.value is DisplayLink.Connected) {
-            val screen = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
-            SignalObservations.disconnected(state, screen?.state)
+        val connected = state is DisplayLink.Connected
+        if (connected != (linkState.value is DisplayLink.Connected)) {
+            val screen = displays.centerScreenState
+            if (connected) SignalObservations.connected(screen)
+            else SignalObservations.disconnected(state, screen)
         }
         linkState.value = state
     }
@@ -138,7 +139,10 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
     private suspend fun CoroutineScope.sendSnapshots(link: BluetoothSocket, started: Long, update: DashboardUpdate) {
         val worker = coroutineContext.job
         var status = DisplayLink.Connected(SystemClock.elapsedRealtime() - started, update = update)
-        Log.i(TAG, "Bluetooth connected after ${status.bluetoothMs} ms")
+        val screen = displays.centerScreenState
+        Log.i(TAG, "Bluetooth connected after ${status.bluetoothMs} ms, screen ${screen ?: "-"}")
+        // The screen can go to sleep while BluetoothSocket.connect() is blocking.
+        if (!screenAwake(screen)) return
         val writer = link.outputStream.bufferedWriter()
         var previous: DisplayFrame? = null
         var previousMode = -1

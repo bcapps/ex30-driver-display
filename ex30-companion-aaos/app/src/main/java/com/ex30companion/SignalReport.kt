@@ -39,11 +39,12 @@ internal class IgnitionHistory {
 
 /** Keep parked diagnostics in memory across service pauses. */
 internal object SignalObservations {
-    private data class Drop(val description: String, val reconnect: String? = null)
+    private data class Drop(val description: String, var reconnect: String? = null)
 
     val ignition = IgnitionHistory()
     private val seen = sortedSetOf<Int>()
-    @Volatile private var lastDrop: Drop? = null
+    // Getting back in the car can cause another reconnect before the driver opens the report.
+    private val drops = ArrayDeque<Drop>()
 
     fun automation(value: Any?) {
         if (value is Int && value in 0..5) seen.add(value)
@@ -51,24 +52,26 @@ internal object SignalObservations {
 
     fun levels() = seen.toList()
 
-    fun disconnected(next: DisplayLink, screen: Int?, now: LocalTime = LocalTime.now()) {
+    @Synchronized fun disconnected(next: DisplayLink, screen: Int?, now: LocalTime = LocalTime.now()) {
         val reason = when (next) {
             DisplayLink.Paused -> "PAUSE"
             DisplayLink.Connecting -> "SWITCH"
             DisplayLink.RadioOff -> "RADIO"
             else -> "LOST"
         }
-        lastDrop = Drop("$reason SCREEN ${screen ?: "-"} AT ${now.format(reportTime)}")
+        if (drops.size == 3) drops.removeLast()
+        drops.addFirst(Drop("$reason SCREEN ${screen ?: "-"} AT ${now.format(reportTime)}"))
     }
 
-    fun connected(now: LocalTime = LocalTime.now()) {
-        val drop = lastDrop ?: return
-        if (drop.reconnect == null) lastDrop = drop.copy(reconnect = now.format(reportTime))
+    @Synchronized fun connected(screen: Int?, now: LocalTime = LocalTime.now()) {
+        if (drops.isEmpty()) drops.addFirst(Drop("-"))
+        val drop = drops.first()
+        if (drop.reconnect == null) drop.reconnect = "${now.format(reportTime)} SCREEN ${screen ?: "-"}"
     }
 
-    fun details(): String {
-        val drop = lastDrop
-        return "DROP ${drop?.description ?: "-"} RECONNECT ${drop?.reconnect ?: "-"} IGNITION ${ignition.summary()}"
+    @Synchronized fun details(): String {
+        val history = drops.joinToString(" / ") { "DROP ${it.description} RECONNECT ${it.reconnect ?: "-"}" }
+        return "${history.ifEmpty { "DROP - RECONNECT -" }} IGNITION ${ignition.summary()}"
     }
 }
 

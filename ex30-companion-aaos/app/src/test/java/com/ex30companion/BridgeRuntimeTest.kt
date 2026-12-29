@@ -8,10 +8,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BridgeRuntimeTest {
-    @Test fun anUpdatingScreenCanStayVisibleInDoze() {
+    @Test fun onlyTheFullyOnScreenCanWakeTheBridge() {
         assertTrue(screenAwake(Display.STATE_ON))
-        assertTrue(screenAwake(Display.STATE_DOZE))
-        for (state in listOf(Display.STATE_OFF, Display.STATE_DOZE_SUSPEND, Display.STATE_ON_SUSPEND,
+        for (state in listOf(Display.STATE_OFF, Display.STATE_DOZE, Display.STATE_DOZE_SUSPEND, Display.STATE_ON_SUSPEND,
             Display.STATE_UNKNOWN, null)) {
             assertFalse(screenAwake(state))
         }

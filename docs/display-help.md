@@ -59,7 +59,9 @@ Re-pairing uses Bluetooth Low Energy scanning and broadcasting on both devices. 
 
 ## When the car sleeps
 
-The app waits two seconds after the center screen turns off, then disconnects and stops reading the car. It reconnects on wake. If you force-stop the app, open it again.
+The app connects to the Pi only when Android reports the center screen fully on. If the screen turns off or enters low-power doze, the app waits two seconds before closing an existing connection and stopping vehicle readings. This keeps brief screen transitions from interrupting a drive. If you force-stop the app, open it again.
+
+If a powered panel lights up while the car is locked, note the time. In Park, open **More info → Vehicle report** and compare it with the [reconnection times and screen states](../ex30-companion-aaos/docs/properties.md#parked-diagnostics). The center screen state alone can't tell you what woke the car.
 
 The panel sleeps immediately after a parked disconnect. During a driving disconnect, it holds the instruments for up to five seconds, then shows battery and range until it sleeps at 30 seconds. A new reading wakes it.
 
