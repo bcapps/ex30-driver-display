@@ -1,4 +1,5 @@
 """Shared read-only view of the two dashboard slots. No dashboard imports."""
+import os
 import sys
 from pathlib import Path
 from typing import NamedTuple
@@ -15,6 +16,14 @@ def mounted():
         return DATA.is_mount() and DATA.stat().st_dev == DEVICE.stat().st_rdev
     except OSError:
         return False
+
+
+def sync_directory():
+    directory = os.open(DATA, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 class Slot(NamedTuple):
@@ -59,3 +68,10 @@ def read():
             # Allow the other dashboard to boot, but don't overwrite an unknown slot.
             print("Unreadable dashboard slot:", error, file=sys.stderr)
     return sorted(result, key=lambda slot: slot.build, reverse=True)
+
+
+def read_pair():
+    choices = read()
+    if len(choices) != 2:
+        raise OSError("Cannot verify both dashboard slots")
+    return choices

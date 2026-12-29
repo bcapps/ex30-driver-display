@@ -1,6 +1,7 @@
 """A bounded transfer on the existing bonded stream. Only the GLib thread touches the link."""
 import base64
 import hashlib
+import os
 import socket
 import subprocess
 import sys
@@ -9,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import dashboard_loader
+import slots
 from bundle import APP, LIMIT, header, verify
 
 SOCKET = Path("/run/ex30-update.sock")
@@ -16,10 +18,11 @@ WORKER = ThreadPoolExecutor(max_workers=1)
 
 
 def check(data):
+    verify(data)
     # Until a launch result is durable, the writer could pick the running fallback.
+    record()
     if dashboard_loader.outcome is not None:
         raise ValueError("Dashboard startup has not been recorded")
-    verify(data)
     subprocess.run([sys.executable, "-EsB", APP / "dashboard_loader.py"],
                    input=data, check=True, timeout=8)
     return hashlib.sha256(data).hexdigest()
@@ -44,15 +47,27 @@ def save(data):
     return build
 
 
+def recheck(digest):
+    # A rename can succeed even if the directory sync or read-only remount failed.
+    if not slots.mounted() or not (os.statvfs(slots.DATA).f_flag & os.ST_RDONLY):
+        raise OSError("Dashboard storage is not protected")
+    slots.sync_directory()
+    newest = slots.read_pair()[0]
+    if newest.build != dashboard_loader.saved and hashlib.sha256(newest.data).hexdigest() != digest:
+        raise OSError("Unexpected dashboard after save")
+    return newest.build
+
+
 def presented():
     # Confirm a trial only after a live frame, never on import or a waiting screen.
+    dashboard_loader.has_presented = True
     if dashboard_loader.outcome is not None:
         WORKER.submit(record)
 
 
 def record():
-    # Serialized with check and save. A failed write can retry on reconnect.
-    if dashboard_loader.outcome is None:
+    # Serialized with check and save. A new check can retry even without a reconnect.
+    if dashboard_loader.outcome is None or not dashboard_loader.has_presented:
         return
     try:
         write(dashboard_loader.outcome)
@@ -65,11 +80,12 @@ class Transfer:
     def __init__(self, reply):
         self.reply = reply
         self.saving = None
+        self.unconfirmed_digest = None
         self.checking = None
         self.reset()
 
     def reset(self):
-        # A write already authorized in Park must finish even after disconnect.
+        # A save authorized in Park and its unconfirmed digest survive disconnects.
         self.attached = False
         self.cancel()
 
@@ -91,10 +107,14 @@ class Transfer:
         if action == "slots":
             self.reset()
             self.attached = SOCKET.exists()
-            if self.attached and not self.saving:
+            if not self.attached or self.saving:
+                return
+            if self.unconfirmed_digest:
+                self.saving = WORKER.submit(recheck, self.unconfirmed_digest)
+            else:
                 self.info()
             return
-        if not self.attached or self.saving or (action is None and not self.data):
+        if not self.attached or self.unconfirmed_digest or (action is None and not self.data):
             return
         if action == "cancel":
             self.cancel()
@@ -109,6 +129,7 @@ class Transfer:
         if action is None:
             return
         if action == "save" and self.digest and fields.get("digest") == self.digest:
+            self.unconfirmed_digest = self.digest
             self.saving = WORKER.submit(save, bytes(self.data))
             self.data.clear()
             return
@@ -139,8 +160,11 @@ class Transfer:
         try:
             if self.saving and self.saving.done():
                 result, self.saving = self.saving, None
-                dashboard_loader.saved = result.result()
-                dashboard_loader.start_failed = False
+                saved = result.result()
+                self.unconfirmed_digest = None
+                if saved != dashboard_loader.saved:
+                    dashboard_loader.saved = saved
+                    dashboard_loader.start_failed = False
                 if self.attached:
                     self.info()
                 self.cancel()

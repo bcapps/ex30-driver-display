@@ -3,7 +3,6 @@ import math
 import os
 import signal
 import time
-import traceback
 
 import dbus
 from dbus.mainloop.glib import DBusGMainLoop
@@ -20,10 +19,10 @@ ENERGY_FIELDS = {"range_m_aaos", "distance_unit", "soc_aaos", "usable_capacity_w
                  "battery_low", "pack_temp_c"}
 
 
-def frame_painter(redraw, quit_loop):
+def frame_painter(redraw, stop):
     DBusGMainLoop(set_as_default=True)
     # An orderly service restart must not quarantine a working dashboard.
-    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, quit_loop)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, stop)
     stream = Stream()
     transition = FaceTransition()
     receiver = None
@@ -45,7 +44,7 @@ def frame_painter(redraw, quit_loop):
                                                  "org.freedesktop.DBus.Error.NoServer"):
                     raise
                 raise AdapterNotReady from error
-            receiver = Receiver(bus, stream, redraw, quit_loop)
+            receiver = Receiver(bus, stream, redraw, stop)
             print("Classic telemetry listener ready", flush=True)
             redraw()
         except AdapterNotReady as error:
@@ -56,9 +55,8 @@ def frame_painter(redraw, quit_loop):
                 power_retry_ms = min(4000, power_retry_ms * 2)
             else:
                 GLib.timeout_add(250, start_bluetooth)
-        except Exception:
-            traceback.print_exc()
-            quit_loop()
+        except Exception as error:
+            stop(error)
         return False
 
     def refresh():

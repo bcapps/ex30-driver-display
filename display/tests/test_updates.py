@@ -41,7 +41,8 @@ class DashboardTests(unittest.TestCase):
         device.symlink_to(public)
         self.patch(slots, DATA=self.package.parent, DEVICE=device, mounted=Mock(return_value=True))
         self.patch(bundle, KEY=public)
-        self.patch(dashboard_loader, active=0, saved=0, available=False, start_failed=False, outcome=None)
+        self.patch(dashboard_loader, active=0, saved=0, available=False, start_failed=False,
+                   has_presented=False, outcome=None)
         self.mount = Mock()
         self.patch(save_dashboard, WRITING=self.home / "writing", RUNTIME=self.home,
                    BOOT=self.home, remount=self.mount, mount_is=Mock(), bond_saved=Mock(return_value=True))
@@ -64,13 +65,21 @@ class DashboardTests(unittest.TestCase):
             block = data[offset:offset+1536]
             self.send("part", offset=offset, data=base64.b64encode(block).decode())
 
-    def checked(self):
+    def finish_work(self):
+        updates.WORKER.submit(lambda: None).result(timeout=3)
+        self.transfer.tick()
+
+    def probe(self, expected, **fields):
+        self.reply.reset_mock()
         self.send("slots")
-        self.reply.assert_called_with("info", active=0, saved=0)
+        self.finish_work()
+        self.reply.assert_called_once_with(expected, **fields)
+
+    def checked(self):
+        self.probe("info", active=0, saved=0)
         with patch.object(updates, "check", return_value=self.digest):
             self.parts(self.data)
-            self.transfer.checking.result(timeout=2)
-            self.transfer.tick()
+            self.finish_work()
         self.reply.assert_called_with("ready", digest=self.digest)
 
     def test_publisher_signs_with_the_encrypted_key_matching_the_bundled_public_key(self):
@@ -268,16 +277,66 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual([(s.build, s.status) for s in slots.read()], [(8, "new"), (7, "good")])
         self.assertFalse(save_dashboard.WRITING.exists())
 
-    def test_failed_health_receipt_blocks_delivery_until_the_result_is_known(self):
+    def test_retry_and_reconnect_confirm_a_rename_only_after_directory_sync(self):
+        self.checked()
+        with patch.dict(os.environ, RUNTIME_DIRECTORY=str(self.home)), \
+                patch.object(updates, "write", side_effect=save_dashboard.save) as write, \
+                patch.object(os, "statvfs", return_value=Mock(f_flag=os.ST_RDONLY)), \
+                patch.object(slots, "sync_directory", side_effect=[OSError("sync"), OSError("sync"), None]):
+            self.send("save", digest=self.digest)
+            self.finish_work()
+            self.reply.assert_called_with("rejected")
+            self.assertEqual(slots.read()[0].build, 7)
+            self.assertTrue(dashboard_loader.pending(7).exists())
+            self.probe("rejected")
+            self.assertEqual(dashboard_loader.saved, 0)
+            self.transfer.reset()
+            self.probe("info", active=0, saved=7)
+            self.probe("info", active=0, saved=7)
+            write.assert_called_once_with(self.data)
+
+    def test_failed_write_allows_resending_only_after_verifying_the_protected_slots(self):
+        self.checked()
+        with patch.dict(os.environ, RUNTIME_DIRECTORY=str(self.home)), \
+                patch.object(updates, "write", side_effect=OSError("writer unavailable")):
+            self.send("save", digest=self.digest)
+            self.transfer.reset()
+            self.finish_work()
+        with patch.object(os, "statvfs", return_value=Mock(f_flag=0)) as volume:
+            self.probe("rejected")
+            volume.return_value.f_flag = os.ST_RDONLY
+            self.package.mkdir()
+            self.probe("rejected")
+            self.package.rmdir()
+            self.probe("info", active=0, saved=0)
+            self.parts(self.data[:1536])
+            self.reply.assert_called_with("next", offset=1536)
+
+    def test_failed_health_receipt_retries_on_the_same_link_only_after_a_live_frame(self):
         save_dashboard.save(self.data)
-        dashboard_loader.outcome = b"failed 7"
-        with patch.object(updates, "write", side_effect=OSError("lost receipt")):
-            updates.record()
-        with self.assertRaisesRegex(ValueError, "startup"):
-            updates.check(bundle.pack(self.key, 8))
-        save_dashboard.record(b"failed 7")
-        self.mount.reset_mock()
-        self.show_live_frame()
+        with patch.dict(os.environ, RUNTIME_DIRECTORY=str(self.home)), patch.object(dashboard_loader, "load"):
+            dashboard_loader.activate()
+            dashboard_loader.activate()  # The trial crashed. The built-in fallback must draw first.
+        newer = bundle.pack(self.key, 8)
+        with patch.object(updates, "write", side_effect=save_dashboard.record) as write, \
+                patch.object(slots, "sync_directory", side_effect=[OSError("sync"), OSError("sync"), None]), \
+                patch.object(updates.subprocess, "run"):
+            with self.assertRaisesRegex(ValueError, "startup"):
+                updates.check(newer)
+            write.assert_not_called()
+            updates.presented()
+            self.finish_work()
+            self.mount.reset_mock()
+            self.probe("start_failed", active=0, saved=7)
+            self.parts(newer)
+            self.finish_work()
+            self.reply.assert_called_with("rejected")
+            self.assertEqual(dashboard_loader.outcome, b"failed 7")
+            self.probe("start_failed", active=0, saved=7)
+            self.parts(newer)
+            self.finish_work()
+            self.reply.assert_called_with("ready", digest=hashlib.sha256(newer).hexdigest())
+            self.assertEqual(write.call_args_list, [call(b"failed 7")] * 3)
         self.mount.assert_not_called()
         self.assertIsNone(dashboard_loader.outcome)
 
@@ -426,7 +485,7 @@ class DashboardTests(unittest.TestCase):
         with patch.object(updates, "write", side_effect=save_dashboard.record) as write:
             updates.presented()
             updates.presented()
-            updates.WORKER.submit(lambda: None).result(timeout=3)
+            self.finish_work()
             write.assert_called_once()
 
     def test_a_crashing_trial_is_quarantined_until_a_newer_build_arrives(self):

@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from types import ModuleType
 
@@ -11,7 +12,7 @@ import slots
 from bundle import APP, HEADER, LIMIT, MODULES, SIGNATURE, verify
 
 active = saved = 0
-available = start_failed = False
+available = start_failed = has_presented = False
 outcome = None
 
 
@@ -27,6 +28,35 @@ def stopped():
     # A normal exit (e.g. BlueZ restarting) isn't a failed dashboard.
     if active:
         attempt(active).unlink(missing_ok=True)
+
+
+@contextmanager
+def session(redraw, quit_loop):
+    """Propagate callback failures out of either display loop before clearing the launch marker."""
+    activate()
+    from dashboard import frame_painter
+
+    failure = None
+
+    def stop(error=None):
+        nonlocal failure
+        if error is not None:
+            failure = error
+        quit_loop()
+
+    paint = frame_painter(redraw, stop)
+
+    def draw(*args):
+        try:
+            paint(*args)
+        except Exception as error:
+            stop(error)
+        return False
+
+    yield draw
+    if failure is not None:
+        raise failure
+    stopped()
 
 
 def load(data):
@@ -45,9 +75,9 @@ def load(data):
 
 
 def activate():
-    global active, saved, available, start_failed, outcome
+    global active, saved, available, start_failed, has_presented, outcome
     active = saved = 0
-    available = start_failed = False
+    available = start_failed = has_presented = False
     outcome = None
     if not bundle.KEY.is_file() or not slots.DEVICE.is_symlink():
         return

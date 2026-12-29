@@ -3,6 +3,8 @@ from unittest.mock import MagicMock, Mock, patch
 
 import cairo
 
+import dashboard_loader
+
 try:
     import cluster
     import dashboard
@@ -60,6 +62,32 @@ class FrameTests(unittest.TestCase):
             paint(ctx, 32, 16, Mock())
             paint(ctx, 32, 16, Mock())
             idle.assert_called_once()
+
+    @patch("dashboard.GLib")
+    @patch("dashboard.dbus.SystemBus", Mock())
+    @patch("dashboard.Receiver")
+    def test_bluetooth_startup_failure_preserves_the_launch_marker(self, receiver, glib):
+        quit_loop = Mock()
+        ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 96, 24))
+        receiver.side_effect = [dashboard.AdapterNotReady(), TypeError("receiver startup")]
+        with patch.object(dashboard_loader, "activate"), patch.object(dashboard_loader, "active", 8), \
+                patch.object(dashboard_loader, "attempt") as attempt:
+            with self.assertRaisesRegex(TypeError, "receiver startup"):
+                with dashboard_loader.session(Mock(), quit_loop) as draw:
+                    draw(ctx, 96, 24)
+                    glib.idle_add.call_args.args[0]()
+                    quit_loop.assert_not_called()
+                    glib.timeout_add.call_args.args[1]()
+            quit_loop.assert_called_once()
+            attempt.return_value.unlink.assert_not_called()
+
+            receiver.side_effect = None
+            with dashboard_loader.session(Mock(), quit_loop) as draw:
+                draw(ctx, 96, 24)
+                glib.idle_add.call_args.args[0]()
+                receiver.call_args.args[3]()  # BlueZ daemon restart
+            attempt.assert_called_once_with(8)
+            attempt.return_value.unlink.assert_called_once_with(missing_ok=True)
 
     @patch("dashboard.GLib")
     def test_parked_disconnect_sleeps_until_a_snapshot_or_repair_prompt(self, glib):

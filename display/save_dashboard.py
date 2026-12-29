@@ -30,10 +30,7 @@ def protected_slots():
         RUNTIME / "request-repair", Path("/run/ex30-repair-ready"),
     )):
         raise RuntimeError("Display is not in normal paired operation")
-    choices = slots.read()
-    if len(choices) != 2:
-        raise OSError("Cannot safely select a dashboard slot")
-    return choices
+    return slots.read_pair()
 
 
 def remount(mode):
@@ -64,11 +61,7 @@ def replace(target, data):
                 stream.flush()
                 os.fsync(stream.fileno())
             temp.replace(target)
-            directory = os.open(slots.DATA, os.O_RDONLY | os.O_DIRECTORY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
+            slots.sync_directory()
         finally:
             temp.unlink(missing_ok=True)
     finally:
@@ -89,8 +82,9 @@ def save(data):
 
 def record(outcome):
     newest = protected_slots()[0]
-    # The socket receipt may have been lost after a successful write.
+    # Retry a possibly interrupted sync without rewriting a matching result.
     if newest.build and newest.status != "new" and outcome == newest.result(newest.status):
+        slots.sync_directory()
         return
     allowed = {newest.result("failed")}
     if newest.status == "new":

@@ -16,7 +16,8 @@ In Park, check the row below **EX30 Driver Display** ([day](setup-day.png) · [n
 | A dash for speed | Check vehicle speed permission in the car. The dash appears when speed data is unavailable. |
 | **Waiting for Park** | The car app sends a newer [signed dashboard](publishing.md) automatically once the car reports Park and zero speed. |
 | **Retrying soon…** | The app waits five seconds, then checks the display again. |
-| **Update interrupted** or **Version unavailable** | The app has already retried once. Tap **Try again** in Park. If the problem persists, check the signing key and [dashboard storage](dashboard-storage.md#verify-the-installation). |
+| **Version unavailable** | After first pairing, [finish setup](../SETUP.md#finish-setup) and reboot the Pi once storage protection is active. If the version is still unavailable, tap **Try again** in Park and check [dashboard storage](dashboard-storage.md#verify-the-installation). |
+| **Update interrupted** | The app has already retried once. Tap **Try again** in Park. If the problem persists, check the signing key and [dashboard storage](dashboard-storage.md#verify-the-installation). |
 | **Update saved** | The update takes effect the next time the driver display powers on. |
 | **Update failed** | The new dashboard couldn’t start, so the Pi switched to a working version. Check the running build under **More info**. A newer signed build can replace the failed one. |
 

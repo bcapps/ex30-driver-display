@@ -86,22 +86,14 @@ class Screen:
 
 def main():
     screen = Screen()
-    dashboard_loader.activate()
-    from dashboard import frame_painter
-
+    ctx = cairo.Context(screen.surface)
     loop = GLib.MainLoop()
     pending = False
-    failure = None
 
     def frame():
-        nonlocal pending, failure
+        nonlocal pending
         pending = False
-        try:
-            paint(cairo.Context(screen.surface), screen.width, screen.height, screen.present)
-        except Exception as error:
-            failure = error
-            loop.quit()
-        return False
+        return draw(ctx, screen.width, screen.height, screen.present)
 
     def redraw():
         nonlocal pending
@@ -109,12 +101,9 @@ def main():
             pending = True
             GLib.idle_add(frame)
 
-    paint = frame_painter(redraw, loop.quit)
-    redraw()
-    loop.run()
-    if failure:
-        raise failure
-    dashboard_loader.stopped()
+    with dashboard_loader.session(redraw, loop.quit) as draw:
+        redraw()
+        loop.run()
 
 
 if __name__ == "__main__":

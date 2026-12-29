@@ -18,6 +18,27 @@ except ModuleNotFoundError as error:
 
 @unittest.skipIf(RepairCode is None, "BlueZ tests run on Linux with python3-dbus")
 class RepairCodeTests(unittest.TestCase):
+    def test_first_pairing_enables_version_checks_only_on_the_next_start(self):
+        import bluez
+
+        with tempfile.TemporaryDirectory() as state, patch.dict("os.environ", STATE_DIRECTORY=state), \
+                patch.object(bluez.dashboard_loader, "available", True), patch.object(bluez, "GLib"), \
+                patch.object(bluez.dbus.service.Object, "__init__"), patch.object(bluez.dbus, "Interface") as iface, \
+                patch.object(Receiver, "enable_recovery"), patch.object(Receiver, "pairable"), \
+                patch.object(bluez.socket, "socket"):
+            address = "00:11:22:33:44:55"
+            iface.return_value.GetManagedObjects.return_value = {
+                "/adapter": {bluez.ADAPTER: {"Powered": True, "Address": "AA:BB:CC:DD:EE:FF"}}
+            }
+            iface.return_value.GetAll.return_value = {"Address": address, "Paired": True}
+            bus = Mock()
+            receiver = Receiver(bus, Mock(), Mock(), Mock())
+            receiver.NewConnection("/car", Mock(), {}, sender=receiver.bluez)
+            self.assertEqual(receiver.owner, address)
+            self.assertIsNone(receiver.transfer)
+            restarted = Receiver(bus, Mock(), Mock(), Mock())
+            self.assertIsInstance(restarted.transfer, bluez.Transfer)
+
     def test_repair_without_the_storage_service_opens_pairing_directly(self):
         receiver = Mock()
         with patch("bluez.GLib.timeout_add", side_effect=lambda delay, prepare: prepare()), \
