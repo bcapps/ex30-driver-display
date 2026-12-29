@@ -74,8 +74,10 @@ class SignalReportTest {
     }
 
     @Test fun phoneCanRecoverEveryIdAcrossPages() {
-        SignalObservations.disconnected(DisplayLink.Waiting, Display.STATE_ON, LocalTime.of(18, 10, 7))
-        SignalObservations.connected(LocalTime.of(18, 10, 10, 123_000_000))
+        for (second in listOf(1, 4, 7)) {
+            SignalObservations.disconnected(DisplayLink.Paused, Display.STATE_DOZE, LocalTime.of(18, 10, second))
+            SignalObservations.connected(Display.STATE_ON, LocalTime.of(18, 10, second + 3, 123_000_000))
+        }
         for ((i, state) in listOf(4, 0, 1, 2, 3, 4, 5, 4, 3, 2, 4).withIndex()) {
             SignalObservations.ignition.record(state, i + 1L, i + 1L, LocalTime.of(18, 10, i))
         }
@@ -86,7 +88,8 @@ class SignalReportTest {
         val recovered = pages.flatMapIndexed { index, page ->
             val text = decode(page)
             assertEquals(page, text)
-            assertTrue(text.contains("DROP LOST SCREEN 2 AT 18:10:07.000 RECONNECT 18:10:10.123"))
+            assertTrue(text.contains("DROP PAUSE SCREEN 3 AT 18:10:07.000 RECONNECT 18:10:10.123 SCREEN 2"))
+            assertTrue(text.contains("DROP PAUSE SCREEN 3 AT 18:10:01.000 RECONNECT 18:10:04.123 SCREEN 2"))
             assertEquals("18:10:01.000 UNDEFINED/18:10:02.000 LOCK/18:10:03.000 OFF/" +
                 "18:10:04.000 ACC/18:10:05.000 ON/18:10:06.000 START/" +
                 "18:10:07.000 ON/18:10:08.000 ACC/18:10:09.000 OFF/18:10:10.000 ON",
@@ -103,15 +106,20 @@ class SignalReportTest {
         return QRCodeReader().decode(bitmap).text
     }
 
-    @Test fun eachDropKeepsOnlyItsFirstSuccessfulReconnect() {
-        SignalObservations.disconnected(DisplayLink.Waiting, Display.STATE_ON)
-        SignalObservations.connected(LocalTime.of(12, 0, 1))
-        SignalObservations.connected(LocalTime.of(12, 0, 2))
-        assertTrue(SignalObservations.details().contains("RECONNECT 12:00:01.000"))
-        SignalObservations.disconnected(DisplayLink.Paused, Display.STATE_OFF)
-        assertTrue(SignalObservations.details().contains("DROP PAUSE SCREEN 1"))
-        assertTrue(SignalObservations.details().contains("RECONNECT -"))
-        SignalObservations.connected(LocalTime.of(12, 0, 5))
-        assertTrue(SignalObservations.details().contains("RECONNECT 12:00:05.000"))
+    @Test fun returningToTheCarPreservesTheFirstSnapshotOfEachRecentReconnect() {
+        SignalObservations.disconnected(DisplayLink.Waiting, Display.STATE_ON, LocalTime.NOON)
+        SignalObservations.connected(Display.STATE_ON, LocalTime.of(12, 0, 1))
+        SignalObservations.connected(Display.STATE_DOZE, LocalTime.of(12, 0, 2))
+        SignalObservations.disconnected(DisplayLink.Paused, Display.STATE_OFF, LocalTime.of(12, 0, 3))
+        assertTrue(SignalObservations.details().startsWith("DROP PAUSE SCREEN 1 AT 12:00:03.000 RECONNECT -"))
+        SignalObservations.connected(null, LocalTime.of(12, 0, 5))
+        SignalObservations.disconnected(DisplayLink.RadioOff, null, LocalTime.of(12, 0, 6))
+        SignalObservations.connected(Display.STATE_ON, LocalTime.of(12, 0, 7))
+        assertEquals("DROP RADIO SCREEN - AT 12:00:06.000 RECONNECT 12:00:07.000 SCREEN 2 / " +
+            "DROP PAUSE SCREEN 1 AT 12:00:03.000 RECONNECT 12:00:05.000 SCREEN - / " +
+            "DROP LOST SCREEN 2 AT 12:00:00.000 RECONNECT 12:00:01.000 SCREEN 2",
+            SignalObservations.details().substringBefore(" IGNITION "))
+        SignalObservations.disconnected(DisplayLink.Paused, Display.STATE_DOZE)
+        assertFalse(SignalObservations.details().contains("RECONNECT 12:00:01.000"))
     }
 }

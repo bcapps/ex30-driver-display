@@ -24,6 +24,8 @@ On a paired Android 15 Automotive emulator, put the app in the background and wa
 
 3. Repeat without the delay. If the screen wakes within two seconds, the connection should stay open.
 
+Check `adb -s emulator-5580 logcat -d -s CalmDisplay:I` for the center screen state when Bluetooth connected. In Park, **More info → Vehicle report** shows the [screen state at the first successful snapshot](docs/properties.md#parked-diagnostics) for each recent connection.
+
 ## Publish the Android app
 
 1. Check the [application ID](https://developer.android.com/build/configure-app-module#set-application-id) in [app/build.gradle.kts](app/build.gradle.kts). This project uses `com.bcapps.ex30display`. Each new Play listing needs a unique ID.

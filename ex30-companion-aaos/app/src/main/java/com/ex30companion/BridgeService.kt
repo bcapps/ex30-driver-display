@@ -20,19 +20,19 @@ import android.view.Display
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
-// Android can keep showing system content in doze. Suspended displays stop receiving updates.
-internal fun screenAwake(state: Int?) = state == Display.STATE_ON || state == Display.STATE_DOZE
+internal fun screenAwake(state: Int?) = state == Display.STATE_ON
+
+internal val DisplayManager.centerScreenState get() = getDisplay(Display.DEFAULT_DISPLAY)?.state
 
 class BridgeService : Service(), DisplayManager.DisplayListener {
     private val car = CarPropertyService(this)
     private lateinit var displays: DisplayManager
     private val handler = Handler(Looper.getMainLooper())
-    private val confirmSleep = Runnable { if (!screenAwake(screenState)) pause() }
+    private val confirmSleep = Runnable { if (!screenAwake(displays.centerScreenState)) pause() }
     private var link: BridgeClient? = null
     private var activePermissions: Set<String>? = null
     private val active get() = activePermissions != null
 
-    private val screenState get() = displays.getDisplay(Display.DEFAULT_DISPLAY)?.state
     private val radio = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (active && intent.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
@@ -76,7 +76,7 @@ class BridgeService : Service(), DisplayManager.DisplayListener {
     }
 
     private fun followScreen(refresh: Boolean = false) {
-        if (screenAwake(screenState)) {
+        if (screenAwake(displays.centerScreenState)) {
             handler.removeCallbacks(confirmSleep)
             if (refresh || !active) resume()
         } else if (active) {
