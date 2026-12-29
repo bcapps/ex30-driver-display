@@ -281,4 +281,6 @@ def shades(s):
 
 
 def housing():
-    return shades(sockets_and_ports(vents(basic())))
+    body = shades(sockets_and_ports(vents(basic())))
+    # Relieve the lower apron behind the HDMI opening, clear of both sockets.
+    return cleaned(body.cut(box(-39, 39, -55, -38, 18.3, 44)))

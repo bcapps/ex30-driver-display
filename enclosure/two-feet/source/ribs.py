@@ -9,7 +9,8 @@ from shapely.affinity import rotate
 
 out = Path(__file__).resolve().parents[1]
 data = {
-    a: json.loads(Path(f"cuts{a}.json").read_text()) for a in ("8", "10", "10-high")
+    a: json.loads((out / f"source/cuts{a}.json").read_text())
+    for a in ("8", "10", "10-high")
 }
 results = {a: json.loads((out / f"check-{a}.json").read_text()) for a in data}
 

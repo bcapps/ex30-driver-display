@@ -8,7 +8,11 @@
   ],
   "triangles": 1682639,
   "nearby_facets": 236873,
-  "Back_3deg": {
+  "default": "10-high",
+  "10-high": {
+    "back_deg": 10,
+    "rim_x_mm": 24.55,
+    "rim_z_mm": 14.5,
     "bench": {
       "Car_profile.stl": {
         "faces": 123998,
@@ -21,52 +25,52 @@
         ]
       },
       "Housing.stl": {
-        "faces": 143602,
+        "faces": 222776,
         "closed_manifold": true,
         "self_intersections": 0,
         "printed_extents_mm": [
           214.4706,
-          88.1209,
+          88.121,
           39.4
         ]
       },
       "Liner_L.stl": {
-        "faces": 4060,
+        "faces": 5700,
         "closed_manifold": true,
         "self_intersections": 0,
         "printed_extents_mm": [
-          10.1145,
-          16.3967,
+          12.0228,
+          15.0729,
           28.0
         ]
       },
       "Liner_R.stl": {
-        "faces": 4020,
+        "faces": 5560,
         "closed_manifold": true,
         "self_intersections": 0,
         "printed_extents_mm": [
-          10.1093,
-          16.2886,
+          12.0051,
+          14.9649,
           28.0
         ]
       },
       "Shoe_L.stl": {
-        "faces": 41004,
+        "faces": 59036,
         "closed_manifold": true,
         "self_intersections": 0,
         "printed_extents_mm": [
-          13.1,
-          43.4646,
+          19.3933,
+          40.4587,
           28.0
         ]
       },
       "Shoe_R.stl": {
-        "faces": 41166,
+        "faces": 58998,
         "closed_manifold": true,
         "self_intersections": 0,
         "printed_extents_mm": [
-          13.1,
-          43.5398,
+          19.4075,
+          40.5316,
           28.0
         ]
       },
@@ -85,34 +89,51 @@
       "tested_group_pairs": 561,
       "positive_intersections": 0
     },
-    "rebuilt_abs_volume_delta_mm3": {
-      "Liner_L": 0.0,
-      "Shoe_R": 0.0,
+    "individual_part_abs_volume_delta_mm3": {
+      "Housing": 1e-07,
+      "Straight_plug": 0.0,
       "Drop_lead": 0.0,
       "Shoe_L": 0.0,
-      "Liner_R": 1e-07,
-      "Straight_plug": 0.0
+      "Liner_L": 0.0,
+      "Shoe_R": 0.0,
+      "Liner_R": 0.0
     },
     "raw_mesh_nearest_mm": {
-      "Body": 3.05714,
-      "Shoe_L": 1.96146,
-      "Shoe_R": 1.94587,
-      "Drop_lead": 3.052,
-      "Straight_plug": 7.25798,
+      "Lens": 3.79123,
+      "Straight_plug": 4.841513,
+      "Drop_lead": 3.604063,
+      "Shoe_L": 1.913292,
       "Liner_L": 0.0,
-      "Liner_R": 0.0
+      "Shoe_R": 1.854277,
+      "Liner_R": 0.0,
+      "Rigid": 1.154835
+    },
+    "first_dash_contact_mm": {
+      "diagonal": 2.680371,
+      "down": 4.243964,
+      "toward_windshield": 4.278112
     }
   },
   "viewer": {
-    "fitted_degrees_back": [
+    "default_view": "driver",
+    "default_layout": "10-high",
+    "comparisons": [
+      "3",
+      "8",
+      "10"
+    ],
+    "centered_viewpoint_mm": [
+      650,
       0,
-      3
+      340.6
     ],
-    "sightlines_only_degrees_back": [
-      6
+    "tested_heights_relative_mm": [
+      -10,
+      0,
+      2,
+      5,
+      10
     ],
-    "tested_views": 90,
-    "frames_per_view": 11,
-    "default_degrees_back": 3
+    "frames_per_view": 11
   }
 }

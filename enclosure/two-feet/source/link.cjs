@@ -7,6 +7,17 @@ const out = __dirname+'/..'
 const read = file => fs.readFileSync(file, 'utf8')
 const json = file => JSON.parse(read(file))
 const encode = file => deflateSync(fs.readFileSync(file)).toString('base64')
+// A UI-only rebuild can reuse the embedded meshes from the checked-in viewer.
+let saved
+function packed(id, file) {
+  if(fs.existsSync(file)) return encode(file)
+  saved ??= read(out+'/EX30-fit.html')
+  if(saved.includes('2024 Ultra fit surfaces')) {
+    const data = saved.match(new RegExp('<script id="'+id+'" type="text/plain">([^<]+)</script>'))
+    if(data) return data[1]
+  }
+  throw new Error('Rebuild mesh '+file+' before packaging the viewer')
+}
 const keys = ['3','8','10','10-high']
 const map = load => Object.fromEntries(keys.map(k=>[k,load(k)]))
 function measures(k) {
@@ -22,9 +33,9 @@ const bundle=require(modules+'/esbuild').buildSync({
 }).outputFiles[0].text
 const data={
   __REFERENCE__:scan?'scan':'fit surfaces',
-  __BASE__:encode(root+'/viewer/assets/3deg.glb'),__EIGHT__:encode('web8.glb'),
-  __TEN__:encode('web10.glb'),__HIGH__:encode('web10-high.glb'),
-  __CAR__:encode(root+'/build/'+(scan?'vehicle':'fit-surfaces')+'.glb'),
+  __BASE__:encode(root+'/viewer/assets/3deg.glb'),__EIGHT__:packed('eight','web8.glb'),
+  __TEN__:packed('ten','web10.glb'),__HIGH__:packed('high','web10-high.glb'),
+  __CAR__:scan ? encode(root+'/build/vehicle.glb') : packed('car',root+'/build/fit-surfaces.glb'),
   __DATA__:JSON.stringify({models:map(measures),frames,sections:map(k=>json('cuts'+k+'.json')),profiles:map(k=>visibility[k]['0'])}),
   __SCRIPT__:bundle.replace(/<\/script/gi,'<\\/script')
 }

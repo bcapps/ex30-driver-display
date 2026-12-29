@@ -5,3 +5,8 @@ pillow==13.0.0
 scipy==1.18.1
 trimesh==5.2.6
 vtk==9.6.2
+lxml==6.2.1
+networkx==3.7
+opencv-python-headless==5.1.0.95
+pymupdf==2.3
+shapely==2.2.0

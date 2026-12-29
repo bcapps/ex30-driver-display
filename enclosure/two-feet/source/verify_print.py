@@ -1,9 +1,8 @@
 import pymupdf
-from shapely import Polygon
-from shapely.affinity import rotate, translate
-
 from ribs import TABS, out
 from ribs import tabbed as form
+from shapely import Polygon
+from shapely.affinity import rotate, translate
 
 letter = {"C": "C", "P": "P", "R": "E", "T": "T", "L": "D"}
 variant = {"8°": "8", "10°": "10", "10° +1 mm": "10-high"}
@@ -38,6 +37,7 @@ for i, page in enumerate(pymupdf.open(out / "EX30-cardboard.pdf")):
         names = [s["text"].strip() for s in texts if pymupdf.Rect(s["bbox"]) in box]
         code = next(letter[k] for k in names if k in letter)
         option = next(variant[k] for k in names if k in variant)
+        assert (option == "10-high") == (i == 0)
         src = form(option, code)
         hd = min(
             cut.hausdorff_distance(zero(rotate(src, t, origin=(0, 0))))

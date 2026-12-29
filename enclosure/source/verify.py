@@ -1,6 +1,7 @@
-"""Check the exported STEP directly against EX30.stl and repeat the angle study."""
+"""Check the exported STEP directly against EX30.stl and the saved fit measurements."""
 
 import csv
+import json
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,9 +10,9 @@ import cadquery as cq
 import fcl
 import numpy as np
 import trimesh as tm
-from layout import BACK, LOWER_X, LOWER_Z, ORIGIN, ROOT
+from layout import DEFAULT, ORIGIN, ROOT
 from PIL import Image
-from supports import tocar
+from supports import BACK, LOWER_X, LOWER_Z, tocar, tocase
 from trimesh.ray.ray_pyembree import RayMeshIntersector
 from vehicle import GROUPS, mesh, read_scan
 
@@ -31,25 +32,29 @@ def gap(a, b):
     return max(0.0, fcl.distance(a, b, fcl.DistanceRequest(), fcl.DistanceResult()))
 
 
-def parts(path):
+def meshes(path):
+    """Read the exported parts in the same local coordinate system as the scan."""
     assembly = cq.Assembly.load(str(path))
-    groups = {}
-    body = []
+    assert len(assembly.children) == 34
+    result = {}
     with TemporaryDirectory() as d:
         file = str(Path(d) / "piece.stl")
         for child in assembly.children:
             shape = child.obj.located(child.loc)
-            shape.exportStl(file, tolerance=0.008, angularTolerance=0.07, relative=False)
-            part = tm.load_mesh(file)
-            part.vertices -= ORIGIN
-            if child.name.startswith(("Straight", "Drop", "Liner", "Shoe")):
-                groups[child.name] = solid(part)
-            else:
-                body.append(part)
-            if child.name == "Lens":
-                groups["Lens"] = solid(part)
-    groups["Body"] = solid(tm.util.concatenate(body))
-    return groups
+            shape.exportStl(
+                file, tolerance=0.008, angularTolerance=0.07, relative=False
+            )
+            m = tm.load_mesh(file)
+            m.vertices -= ORIGIN
+            result[child.name] = m
+    return result
+
+
+def parts(models):
+    bases = ("Straight", "Drop", "Liner", "Shoe")
+    result = {k: m for k, m in models.items() if k.startswith(bases)}
+    body = [m for k, m in models.items() if not k.startswith(bases)]
+    return {"Lens": models["Lens"], **result, "Rigid": tm.util.concatenate(body)}
 
 
 def screen(scan):
@@ -57,10 +62,14 @@ def screen(scan):
     # Only triangles intersecting the eye-to-screen bounding box can block a ray.
     triangles = points[faces]
     selected = faces[
-        ((triangles.max(1) >= [0, -110, 0]) & (triangles.min(1) <= [800, 110, 450])).all(1)
+        (
+            (triangles.max(1) >= [0, -110, 0]) & (triangles.min(1) <= [800, 110, 450])
+        ).all(1)
     ]
     used, idx = np.unique(selected.ravel(), return_inverse=True)
-    rays = RayMeshIntersector(tm.Trimesh(points[used], idx.reshape(-1, 3), process=False))
+    rays = RayMeshIntersector(
+        tm.Trimesh(points[used], idx.reshape(-1, 3), process=False)
+    )
     masks = {}
     for path in sorted((ROOT / "viewer/frames").glob("*.png")):
         data = np.asarray(Image.open(path).convert("RGB"), dtype=int)
@@ -68,13 +77,17 @@ def screen(scan):
     active = np.logical_or.reduce(list(masks.values()))
     y, x = np.nonzero(active)
     pixels = np.column_stack(
-        ((0.5 - (x + 0.5) / 1280) * 191.08, (0.5 - (y + 0.5) / 400) * 60.4, np.full(len(x), -0.012))
+        (
+            (0.5 - (x + 0.5) / 1280) * 191.08,
+            (0.5 - (y + 0.5) / 400) * 60.4,
+            np.full(len(x), -0.012),
+        )
     )
     return rays, tocar(pixels), {k: v[active] for k, v in masks.items()}
 
 
-def hidden(rays, targets, y, height=0):
-    eyes = np.tile([650, y, 340.6 + height], (len(targets), 1))
+def hidden(rays, targets, height=0):
+    eyes = np.tile([650, 0, 340.6 + height], (len(targets), 1))
     hits, idx, _ = rays.intersects_location(eyes, targets - eyes, multiple_hits=False)
     covered = np.zeros(len(eyes), bool)
     covered[idx] = (
@@ -84,63 +97,86 @@ def hidden(rays, targets, y, height=0):
     return covered
 
 
-def check(vehicle, assembly):
-    scan = read_scan(vehicle)
-    scene = {k: solid(mesh(*scan, k)) for k in GROUPS}
-    items = parts(assembly)
-    row_names = {
-        "USB": "Straight_plug",
-        "Cable": "Drop_lead",
-        "D": "Shoe_L",
-        "E": "Shoe_R",
-        "D_liner": "Liner_L",
-        "E_liner": "Liner_R",
+def travel(ob, target, direction, stop=25):
+    # Translate the whole assembly against the fixed dash. Use the shortest distance
+    # as a lower bound on every step to avoid skipping thin surfaces.
+    distance = 0.0
+    while distance <= stop:
+        ob.setTransform(fcl.Transform(np.eye(3), np.array(direction) * distance))
+        delta = gap(ob, target)
+        if delta < 0.0002:
+            return distance
+        distance += delta / np.linalg.norm(direction)
+    return None
+
+
+def measure(scan, models):
+    items = parts(models)
+    scene = {name: solid(mesh(*scan, name)) for name in GROUPS}
+    result = {}
+    for name, part in items.items():
+        obj = solid(part)
+        result[name] = {key: gap(obj, ob) for key, ob in scene.items()}
+        print(name, {k: round(v, 3) for k, v in result[name].items()})
+    assert result["Rigid"]["sensor"] > 1
+    assert min(part["dash"] for part in result.values()) > 3
+    assert all(result[f"Liner_{side}"]["sensor"] < 0.1 for side in ("L", "R"))
+    full = solid(tm.util.concatenate([m for k, m in items.items() if k != "Lens"]))
+    shifts = {
+        name: travel(full, scene["dash"], vec)
+        for name, vec in [
+            ("diagonal", [-1.0, 0.0, -1.0]),
+            ("down", [0.0, 0.0, -1.0]),
+            ("toward_windshield", [-1.0, 0.0, 0.0]),
+        ]
     }
-    with (ROOT / "checks/clearance_mm.csv").open() as fp:
-        for row in csv.DictReader(fp):
-            part = row_names.get(row["piece"], row["piece"])
-            ob = scene["sensor" if row["scan"] == "shroud" else row["scan"]]
-            actual = gap(items[part], ob)
-            assert abs(actual - float(row["separation_mm"])) < 0.01, (part, row, actual)
-    print("Verified case, cable, feet and liner clearances")
+    print("Translation until first contact", shifts)
     rays, pixels, masks = screen(scan)
+    assert len(masks) == 11
+    sight = []
+    counts = []
+    for dz in (-10, 0, 2, 5, 10):
+        cover = hidden(rays, pixels, dz)
+        counts.append([dz, *(int((m & cover).sum()) for m in masks.values())])
+        sight.append(
+            {
+                "height": dz,
+                "union_hidden": int(cover.sum()),
+                "park_hidden": int((cover & masks["park"]).sum()),
+            }
+        )
+        if dz == 0:
+            assert not cover.any()
+    print(sight)
+    lens = tocase(items["Lens"].vertices)
+    np.testing.assert_allclose(lens.min(0), [-104, -34.9, 0], atol=0.002)
+    np.testing.assert_allclose(lens.max(0), [104, 34.9, 1.2], atol=0.002)
+    values = {
+        "back_deg": BACK,
+        "rim_x": LOWER_X,
+        "rim_z": LOWER_Z,
+        "gaps": result,
+        "travel": shifts,
+        "sightlines": sight,
+    }
+    return values, [["relative_eye_height_mm", *masks], *counts]
+
+
+def check(vehicle, assembly):
+    values, rows = measure(read_scan(vehicle), meshes(assembly))
+    saved = json.loads((ROOT / f"two-feet/check-{DEFAULT}.json").read_text())
+    for name in ("back_deg", "rim_x", "rim_z", "sightlines"):
+        assert values[name] == saved[name], name
+    for name, distances in saved["gaps"].items():
+        for layer, expected in distances.items():
+            assert abs(values["gaps"][name][layer] - expected) < 0.01, (name, layer)
+    for axis, expected in saved["travel"].items():
+        assert abs(values["travel"][axis] - expected) < 0.01, axis
     with (ROOT / "checks/hidden_pixels.csv").open() as fp:
-        for row in csv.DictReader(fp):
-            if float(row["top_away_deg"]) != BACK:
-                continue
-            cut = hidden(
-                rays, pixels, float(row["eye_rightward_mm"]), float(row["relative_eye_height_mm"])
-            )
-            for k, m in masks.items():
-                count = int((m & cut).sum())
-                assert count == int(row[k]), (k, row, count)
-    print("Verified 11 screens at 30 eye positions")
-    # Pivot only the rigid display about its bottom edge. The feet and lead
-    # would need to be refitted for any variation from the selected pose.
-    pivot = np.array([LOWER_X, 0, LOWER_Z])
-    body, glass = items["Body"], items["Lens"]
-    with (ROOT / "checks/angle_study.csv").open() as fp:
-        for row in csv.DictReader(fp):
-            theta = np.radians(float(row["back_deg"]) - BACK)
-            c, s = np.cos(theta), np.sin(theta)
-            rotation = np.array([[c, 0, -s], [0, 1, 0], [s, 0, c]])
-            shift = pivot - rotation @ pivot + [float(row["move_toward_driver_mm"]), 0, 0]
-            for part in (body, glass):
-                part.setTransform(fcl.Transform(rotation, shift))
-            for name, obj, target in [
-                ("body_to_shroud_mm", body, "sensor"),
-                ("body_to_dash_mm", body, "dash"),
-                ("glass_to_shroud_mm", glass, "sensor"),
-                ("body_to_wheel_mm", body, "wheel"),
-            ]:
-                actual = gap(obj, scene[target])
-                assert abs(actual - float(row[name])) < 0.01, (name, row, actual)
-            targets = pixels @ rotation.T + shift
-            for label, y in (("center", 0), ("left", -32), ("right", 32)):
-                mask = hidden(rays, targets, y)
-                assert mask.sum() == int(row[label + "_hidden_content_union_pixels"]), row
-                assert (mask & masks["park"]).sum() == int(row[label + "_hidden_park_pixels"]), row
-    print("Verified 20 pose comparisons at three eye positions")
+        assert list(csv.reader(fp)) == [list(map(str, row)) for row in rows]
+    print(
+        "Verified 24 distances, 3 directions of motion and 11 screens at 5 centered heights"
+    )
 
 
 if __name__ == "__main__":

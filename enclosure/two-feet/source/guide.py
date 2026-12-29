@@ -1,10 +1,12 @@
-"""Draw the same 10° cardboard sections from the back and in profile."""
+"""Draw the selected cardboard sections from the back and in profile."""
 
 from html import escape
 
+from layout import DEFAULT
+from ribs import TABS, form, geometry, out, results
 from shapely.affinity import rotate
 
-from ribs import TABS, form, geometry, out
+pose = results[DEFAULT]
 
 W, H = 1160, 660
 doc = [
@@ -35,7 +37,7 @@ def line(pts, stroke=ink, w=1.4, dash="", fill="none", closed=False):
 
 label(34, 43, "EX30    /    CARDBOARD", 14, green, True)
 label(34, 81, "One face, three sets of ribs", 31, ink, True)
-label(1126, 78, "10° shown", 16, sub, False, "end")
+label(1126, 78, "10° +1 mm shown", 16, sub, False, "end")
 rect(30, 111, 684, 491, 17, "white")
 rect(734, 111, 396, 491, 17, "white")
 label(57, 151, "1   Cut the slots", 21, ink, True)
@@ -77,13 +79,15 @@ def point(p):
 
 
 def outline(g):
-    return [point(p) for p in rotate(g, -10, origin=(0, 0)).exterior.coords]
+    return [
+        point(p) for p in rotate(g, -pose["back_deg"], origin=(0, 0)).exterior.coords
+    ]
 
 
 # The two centerline outlines are offset in the real assembly by 46.5 mm laterally.
-line(outline(geometry("10", "E")), green, 1.5, fill="#bce5dc", closed=True)
-line(outline(form("10", "C")), blue, 1.5, fill="#cfe1f5", closed=True)
-line(outline(geometry("10", "C")), ink, 1.8, fill="#edf3f5", closed=True)
+line(outline(geometry(DEFAULT, "E")), green, 1.5, fill="#bce5dc", closed=True)
+line(outline(form(DEFAULT, "C")), blue, 1.5, fill="#cfe1f5", closed=True)
+line(outline(geometry(DEFAULT, "C")), ink, 1.8, fill="#edf3f5", closed=True)
 line([(x0, y0), point((13.24, 75.08))], green, 5)
 line([(x0 - 14, y0), (x0 + 21, y0)], ink, 1.9)
 label(932, 341, "C", 23, ink, True, "middle")
@@ -91,7 +95,7 @@ label(757, 307, "Face", 15, green, True)
 line([(799, 302), (863, 302), (886, 308)], green)
 label(757, 433, "Base", 15, ink, True)
 line([(800, 427), (844, 427)], ink)
-tip = point((24.55, -13.5))
+tip = point((pose["rim_x"], -pose["rim_z"]))
 line([tip, (961, 475), (986, 475)], blue)
 label(993, 480, "Dash lip", 15, blue, True)
 label(757, 514, "Foot", 15, green, True)

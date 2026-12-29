@@ -1,36 +1,13 @@
 const fs = require('node:fs')
-const {deflateSync} = require('node:zlib')
-const {buildSync} = require('esbuild')
-const read = path => fs.readFileSync(path, 'utf8')
-const json = path => JSON.parse(read(path))
-const png = path => 'data:image/png;base64,' + fs.readFileSync(path + '.png', 'base64')
-const pack = path => deflateSync(fs.readFileSync(path)).toString('base64')
-const table = (keys, load) => Object.fromEntries(keys.map(key => [key, load(key)]))
-const views = angle => table(['drive','assembly','back','shoes','park'], key => png('views/' + angle + '/' + key))
-const masks = json('assets/masks.json')
-const data = {
-    profiles: json('assets/upright.json'),
-    backProfiles: json('assets/3deg.json'),
-    masks, pics: views('upright'), backPics: views('3deg'),
-    frames: table(masks.frames, key => png('frames/' + key))
-}
+const path = require('node:path')
+const kit = path.resolve(__dirname, '../two-feet')
+const build = path.resolve(__dirname, '../build')
 
-const js = buildSync({
-    entryPoints: ['viewer.js'], bundle: true, minify: true, legalComments: 'inline',
-    format: 'iife', write: false,
-    banner: {js:'/*\n' + read('node_modules/three/LICENSE') + '\n*/'}
-}).outputFiles[0].text
-const withCar = process.argv.includes('--scan')
-const codes = {
-    ...json('guidance.json'),
-    JS_INJECT: js.replace(/<\/script/gi,'<\\/script'),
-    DATA_INJECT: JSON.stringify(data),
-    GLB_INJECT: withCar ? pack('assets/upright.glb') : '',
-    EXTRA_INJECT: withCar ? pack('assets/3deg.glb') : '',
-    CAR_INJECT: withCar ? pack('../build/vehicle.glb') : ''
+// Both entry points use the same viewer and its sibling downloads.
+process.chdir(path.join(kit, 'source'))
+require('../two-feet/source/link.cjs')
+fs.mkdirSync(build, {recursive:true})
+const html = process.argv.includes('--scan') ? 'EX30-scan-fit.html' : 'EX30-fit.html'
+for(const file of [html, 'EX30-cardboard.pdf', 'EX30-10-high.step', 'EX30-10.step', 'EX30-8.step']) {
+  fs.copyFileSync(path.join(kit, file), path.join(build, file))
 }
-const html = read('viewer.html').replace(new RegExp(Object.keys(codes).join('|'), 'g'), key => codes[key])
-const path = withCar ? '../build/EX30-scan-fit.html' : '../build/EX30-fit.html'
-fs.mkdirSync('../build', {recursive:true})
-fs.writeFileSync(path, html)
-console.log(path, fs.statSync(path).size)

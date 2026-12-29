@@ -21,7 +21,7 @@ const modes={
   front:['C',[146,186,397],[0,37,20],298,202,'Assembly'],
   driver:['C',[0,340.6,650],[0,51,22],323,191,'Driver']
 }
-let mode='driver',angle='10',cam,control,scene,renderer,car,models,ready=false,caps,queued=false
+let mode='driver',angle=el('angles').querySelector('[aria-pressed=true]').dataset.angle,cam,control,scene,renderer,car,models,ready=false,caps,queued=false
 const plane=new T.Plane(new T.Vector3(-1,0,0),0)
 const list=value=>[...el(value).querySelectorAll('button')]
 function select(){
@@ -158,7 +158,7 @@ function refresh(){
     select()
     if(flat){
         const driver=mode==='driver'
-        el('diagram').hidden=driver
+        el('diagram').toggleAttribute('hidden',driver)
         el('flat').hidden=!driver
         text('status',driver?'Screen visibility · 2D':'Cross section · 2D')
         if(driver)showScreen()

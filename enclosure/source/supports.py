@@ -1,4 +1,4 @@
-"""Feet and power envelope for the 3 degree display. Dimensions in millimeters.
+"""Feet and power envelope for the selected display position. Dimensions in millimeters.
 shroud.json stores independent degree-six Chebyshev fits to the two contact patches.
 """
 
@@ -10,7 +10,7 @@ from pathlib import Path
 import cadquery as cq
 import numpy as np
 from design import POWER_X, POWER_Y, POWER_Z
-from layout import BACK, HALF_HEIGHT, LOWER_X, LOWER_Z
+from layout import ACTIVE, HALF_HEIGHT, POSITIONS
 from numpy.polynomial.chebyshev import chebder, chebval2d
 
 source = Path(__file__).resolve().parent
@@ -21,6 +21,7 @@ def model(hand):
     return np.asarray(coefficients[str(hand)])
 
 
+BACK, LOWER_X, LOWER_Z = POSITIONS[ACTIVE]
 angle = math.radians(BACK)
 co, si = math.cos(angle), math.sin(angle)
 R = np.array([[0, -si, -co], [-1, 0, 0], [0, co, -si]])

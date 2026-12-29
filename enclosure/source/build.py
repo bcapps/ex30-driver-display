@@ -1,11 +1,11 @@
-"""Build the 3 degree STEP assembly and individual parts in build/cad."""
+"""Build the selected STEP assembly and individual parts in build/cad."""
 
 from itertools import combinations
 
 import cadquery as cq
 import numpy as np
 from design import housing, pair
-from layout import ORIGIN, ROOT
+from layout import ACTIVE, DEFAULT, ORIGIN, ROOT
 from OCP.gp import gp_Trsf
 from reference import case_fixings, display, lock_bolt, lock_nut
 from supports import R, boot, cable, liner, riser, u
@@ -24,7 +24,7 @@ def parts():
 
 def check(assembly):
     shapes = {a.name: a.obj.located(a.loc) for a in assembly.children}
-    assert len(shapes) == 34
+    assert len(shapes) == 34 and all(s.isValid() for s in shapes.values())
     assert sum(len(s.Solids()) for s in shapes.values()) == 118
     bounds = {name: shape.BoundingBox() for name, shape in shapes.items()}
     for p, q in combinations(shapes, 2):
@@ -48,7 +48,7 @@ def build():
     transform = gp_Trsf()
     transform.SetValues(*np.column_stack([R, u + ORIGIN]).ravel())
     location = cq.Location(transform)
-    assembly = cq.Assembly(name="EX30_3deg")
+    assembly = cq.Assembly(name=f"EX30_{ACTIVE}")
     colors = {
         "Shoe": "1d9e97",
         "Liner": "bbe1ac",
@@ -69,14 +69,17 @@ def build():
     }
     for name, shape in (made | hardware).items():
         assert shape.isValid(), name
-        if name in made:
+        if ACTIVE == DEFAULT and name in made:
             shape.exportStep(str(out / (name + ".step")))
         rgb = bytes.fromhex(colors.get(name.split("_")[0], "687782"))
-        assembly.add(shape.moved(location), name=name, color=cq.Color(*(n / 255 for n in rgb)))
-    path = out / "Display_in_EX30.step"
+        assembly.add(
+            shape.moved(location), name=name, color=cq.Color(*(n / 255 for n in rgb))
+        )
+    path = out / ("Display_in_EX30.step" if ACTIVE == DEFAULT else f"EX30-{ACTIVE}.step")
     assembly.export(str(path), unit="MM")
     check(cq.Assembly.load(str(path)))
     print(path)
+    return path
 
 
 if __name__ == "__main__":

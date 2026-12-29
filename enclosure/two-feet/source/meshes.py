@@ -5,8 +5,9 @@ from tempfile import TemporaryDirectory
 
 import cadquery as cq
 import numpy as np
+import trimesh as tm
+from layout import DEFAULT, ORIGIN, ROOT
 from PIL import Image
-from verify import ORIGIN, ROOT, tm
 
 out = Path(__file__).resolve().parents[1]
 
@@ -43,7 +44,6 @@ def convert(name, m):
 
 def main(option):
     path = out / f"EX30-{option}.step"
-    angle = int(option.split("-")[0])
     assembly = cq.Assembly.load(str(path))
     models = {}
     with TemporaryDirectory() as d:
@@ -78,7 +78,8 @@ def main(option):
         ]:
             scene.add_geometry(convert(name, m), node_name=name, geom_name=name)
     pos = json.loads((out / f"check-{option}.json").read_text())
-    s, c = np.sin(np.deg2rad(angle)), np.cos(np.deg2rad(angle))
+    angle = np.deg2rad(pos["back_deg"])
+    s, c = np.sin(angle), np.cos(angle)
     rot = np.array([[0, -s, -c], [-1, 0, 0], [0, c, -s]])
     xyz = np.array(
         [
@@ -107,5 +108,5 @@ def main(option):
     print(option, sorted(saved.geometry))
 
 
-for a in sys.argv[1:]:
+for a in sys.argv[1:] or [DEFAULT]:
     main(a)
