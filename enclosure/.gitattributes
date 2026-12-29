@@ -1,0 +1,7 @@
+# CAD exports are regenerated as complete files. Preserve coordinates and line endings.
+*.step binary
+*.dxf binary
+*.stl binary
+*.3mf binary
+*.glb binary
+*.pdf binary

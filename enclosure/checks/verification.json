@@ -1,0 +1,118 @@
+{
+  "file": "EX30.stl",
+  "sha256": "debcdbe7c4943095637345df1df4801b14fed62a7e6186bbeb90d601ab6045ee",
+  "origin_mm": [
+    802.2726261,
+    -365.5,
+    818.03067891
+  ],
+  "triangles": 1682639,
+  "nearby_facets": 236873,
+  "Back_3deg": {
+    "bench": {
+      "Car_profile.stl": {
+        "faces": 123998,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          71.0,
+          124.0,
+          80.4393
+        ]
+      },
+      "Housing.stl": {
+        "faces": 143602,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          214.4706,
+          88.1209,
+          39.4
+        ]
+      },
+      "Liner_L.stl": {
+        "faces": 4060,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          10.1145,
+          16.3967,
+          28.0
+        ]
+      },
+      "Liner_R.stl": {
+        "faces": 4020,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          10.1093,
+          16.2886,
+          28.0
+        ]
+      },
+      "Shoe_L.stl": {
+        "faces": 41004,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          13.1,
+          43.4646,
+          28.0
+        ]
+      },
+      "Shoe_R.stl": {
+        "faces": 41166,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          13.1,
+          43.5398,
+          28.0
+        ]
+      },
+      "Liner_pair.3mf": {
+        "parts": 2,
+        "units": "mm"
+      },
+      "Shoe_pair.3mf": {
+        "parts": 2,
+        "units": "mm"
+      }
+    },
+    "assembly": {
+      "groups": 34,
+      "solids": 118,
+      "tested_group_pairs": 561,
+      "positive_intersections": 0
+    },
+    "rebuilt_abs_volume_delta_mm3": {
+      "Liner_L": 0.0,
+      "Shoe_R": 0.0,
+      "Drop_lead": 0.0,
+      "Shoe_L": 0.0,
+      "Liner_R": 1e-07,
+      "Straight_plug": 0.0
+    },
+    "raw_mesh_nearest_mm": {
+      "Body": 3.05714,
+      "Shoe_L": 1.96146,
+      "Shoe_R": 1.94587,
+      "Drop_lead": 3.052,
+      "Straight_plug": 7.25798,
+      "Liner_L": 0.0,
+      "Liner_R": 0.0
+    }
+  },
+  "viewer": {
+    "fitted_degrees_back": [
+      0,
+      3
+    ],
+    "sightlines_only_degrees_back": [
+      6
+    ],
+    "tested_views": 90,
+    "frames_per_view": 11,
+    "default_degrees_back": 3
+  }
+}

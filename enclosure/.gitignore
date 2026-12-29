@@ -1,0 +1,6 @@
+# Generated assemblies and the offline viewer with the user-supplied vehicle.
+build/
+viewer/node_modules/
+EX30.stl
+vehicle.glb
+EX30-scan-fit.html

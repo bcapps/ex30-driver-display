@@ -1,0 +1,7 @@
+cadquery==2.8.0
+numpy==2.5.5
+reportlab==5.2.0
+pillow==13.0.0
+scipy==1.18.1
+trimesh==5.2.6
+vtk==9.6.2

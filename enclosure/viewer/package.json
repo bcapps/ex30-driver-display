@@ -1,0 +1,12 @@
+{
+  "name": "ex30-enclosure-cad",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.cjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0"
+  }
+}
