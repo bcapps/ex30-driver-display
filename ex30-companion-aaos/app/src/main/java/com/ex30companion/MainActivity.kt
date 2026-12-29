@@ -14,6 +14,7 @@ import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,6 +23,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -405,6 +407,8 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
 
     private suspend fun showLink(link: DisplayLink) {
         ui.displayStatus.isVisible = true
+        ui.switchDisplay.isVisible = true
+        ui.repair.isVisible = link != DisplayLink.Unpaired
         ui.connection.setText(link.shortLabel)
         val dot = if (link is DisplayLink.Connected) R.drawable.connected_dot else 0
         ui.connection.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, 0, 0, 0)
@@ -414,24 +418,38 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
 
     private fun showActions(link: DisplayLink, state: DashboardUpdate.Status? = null) = with(ui) {
         val busy = state?.busy == true
-        moreInfo.isVisible = !busy
-        switchDisplay.isVisible = !busy
-        repair.isVisible = !busy && link != DisplayLink.Unpaired
-        progress.isVisible = busy
-        if (busy) showProgress(state)
+        val sending = state?.phase == Phase.Sending
+        // Keep the row in place while the controls are hidden during a transfer.
+        moreInfo.isInvisible = busy
+        displayActions.isInvisible = busy
+        transfer.isInvisible = !busy
+        if (busy) {
+            transfer.isIndeterminate = !sending
+            if (sending) transfer.progress = state.percent
+        }
+        // Announce changes of phase without reading out every percentage.
+        updateStatus.accessibilityLiveRegion =
+            if (sending) View.ACCESSIBILITY_LIVE_REGION_NONE else View.ACCESSIBILITY_LIVE_REGION_POLITE
         updateStatus.text = when (state?.phase) {
             Phase.Probing -> getString(R.string.update_probing)
             Phase.Current -> getString(R.string.update_current)
-            else -> null
+            Phase.Unavailable -> getString(R.string.update_unavailable)
+            Phase.ParkRequired -> getString(R.string.update_park)
+            Phase.Sending -> getString(R.string.update_sending, state.percent)
+            Phase.Checking -> getString(R.string.update_checking)
+            Phase.Saving -> getString(R.string.update_saving)
+            Phase.Confirming -> getString(R.string.update_confirming)
+            Phase.Saved -> getString(R.string.update_saved)
+            Phase.Retrying -> getString(R.string.update_retrying)
+            Phase.Failed -> getString(R.string.update_failed)
+            Phase.StartFailed -> getString(R.string.update_start_failed)
+            Phase.NoPackage, null -> null
         }
         updateStatus.isVisible = updateStatus.text.isNotEmpty()
         status.text = when (state?.phase) {
-            Phase.Unavailable -> getString(R.string.update_unavailable)
-            Phase.Retrying -> getString(R.string.update_retrying)
-            Phase.ParkRequired -> getString(R.string.update_park)
-            Phase.Saved -> getString(R.string.update_saved)
-            Phase.StartFailed -> getString(R.string.update_start_failed)
-            Phase.Failed -> getString(R.string.update_failed)
+            Phase.ParkRequired -> getString(R.string.update_park_hint)
+            Phase.Saved -> getString(R.string.update_saved_hint)
+            Phase.StartFailed -> getString(R.string.update_start_failed_hint)
             else -> null
         }
         status.isVisible = status.text.isNotEmpty()
@@ -443,22 +461,6 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
                 startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
             }
             else -> primary.isVisible = false
-        }
-    }
-
-    private fun showProgress(status: DashboardUpdate.Status) = with(ui) {
-        phase.setText(when (status.phase) {
-            Phase.Sending -> R.string.update_sending
-            Phase.Checking -> R.string.update_checking
-            Phase.Saving -> R.string.update_saving
-            else -> R.string.update_confirming
-        })
-        val sending = status.phase == Phase.Sending
-        transfer.isIndeterminate = !sending
-        percent.isVisible = sending
-        if (sending) {
-            transfer.progress = status.percent
-            percent.text = getString(R.string.update_percent, status.percent)
         }
     }
 

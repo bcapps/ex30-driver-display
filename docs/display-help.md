@@ -4,7 +4,7 @@
 
 ## Checking the display
 
-Check the top of the app in Park ([day](setup-day.png) · [night](setup-night.png)). The green dot beside **Connected** means the car sent a reading. Look at the driver display to confirm it arrived. Use **Find another display** to switch displays or **Re-pair display** to restore a lost pairing.
+In Park, check the row below **EX30 Driver Display** ([day](setup-day.png) · [night](setup-night.png)). The green dot beside **Connected** means the car sent a reading. Look at the driver display to confirm it arrived. Use **Find another display** to switch displays or **Re-pair display** to restore a lost pairing.
 
 | What you see | What to do |
 | --- | --- |
@@ -14,10 +14,11 @@ Check the top of the app in Park ([day](setup-day.png) · [night](setup-night.pn
 | **Pairing lost** | [Re-pair the display](#re-pair-from-the-car). |
 | **Asleep** | Wake the center screen. The app pauses when the screen sleeps, even during charging. |
 | A dash for speed | Check vehicle speed permission in the car. The dash appears when speed data is unavailable. |
-| Waiting for Park | The car app sends a newer [signed dashboard](publishing.md) automatically once the car reports Park and zero speed. |
-| **Update interrupted** or **Can’t check the driver display version** | The app has already retried once. Tap **Try again** in Park. If the problem persists, check the signing key and [dashboard storage](dashboard-storage.md#verify-the-installation). |
+| **Waiting for Park** | The car app sends a newer [signed dashboard](publishing.md) automatically once the car reports Park and zero speed. |
+| **Retrying soon…** | The app waits five seconds, then checks the display again. |
+| **Update interrupted** or **Version unavailable** | The app has already retried once. Tap **Try again** in Park. If the problem persists, check the signing key and [dashboard storage](dashboard-storage.md#verify-the-installation). |
 | **Update saved** | The update takes effect the next time the driver display powers on. |
-| **The update couldn’t start** | The Pi has fallen back to another dashboard. Check the running build under **More info**. A newer signed build can replace the failed one. |
+| **Update failed** | The new dashboard couldn’t start, so the Pi switched to a working version. Check the running build under **More info**. A newer signed build can replace the failed one. |
 
 If the Pi stays blank, run these commands over SSH. Look for an active service, **Bluetooth display connection accepted** and **Live dashboard drawn**.
 
