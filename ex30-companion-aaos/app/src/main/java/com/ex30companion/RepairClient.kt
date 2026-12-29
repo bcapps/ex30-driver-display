@@ -85,8 +85,7 @@ class RepairClient(private val adapter: BluetoothAdapter, private val ui: Listen
                 if (data.size != 6 && data.size != 10) return
                 val device = adapter.getRemoteDevice(data.copyOf(6))
                 if (target == null) {
-                    val suffix = device.address.replace(":", "").takeLast(4)
-                    ui.found(device, "${BridgeSettings.DISPLAY_NAME} $suffix")
+                    ui.found(device, BridgeSettings.displayName(device.address))
                 } else if (device == target && data.size == 10 && broadcast != null &&
                     data.copyOfRange(6, 9).contentEquals(session)) {
                     val status = data[9].toInt()

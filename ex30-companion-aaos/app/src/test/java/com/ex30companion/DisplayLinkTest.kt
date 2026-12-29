@@ -6,6 +6,10 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class DisplayLinkTest {
+    @Test fun displayNameMatchesTheIdentifierOnTheDriverDisplay() {
+        assertEquals("EX30 Display A1B2", BridgeSettings.displayName("00:11:22:33:A1:B2"))
+    }
+
     @Test fun timingKeepsTheFirstSpeedThroughAStallAndStartsOverOnReconnect() {
         val link = DisplayLink.Connected(1100).sent(false, 1110)
         assertNull(link.firstSpeedMs)

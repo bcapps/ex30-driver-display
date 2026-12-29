@@ -21,43 +21,19 @@
             android:paddingHorizontal="12dp">
 
             <TextView
-                style="@style/Metric.Note"
-                android:accessibilityHeading="true"
-                android:fontFamily="VolvoNovum-Bold"
-                android:text="@string/vehicle_stats"
-                android:textColor="@color/setup_title"
-                android:textSize="36sp"
-                android:textStyle="bold" />
-
-            <include android:id="@+id/diagnostics" layout="@layout/diagnostics" />
-
-            <TextView
-                android:id="@+id/count"
-                style="@style/Metric.Note"
-                android:layout_marginTop="24dp" />
-
-            <TextView
-                android:id="@+id/automation"
-                style="@style/Metric.Note"
-                android:layout_marginTop="12dp"
-                android:textColor="@color/setup_title" />
-
-            <Button
-                android:id="@+id/allow"
-                style="@style/SetupButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:minHeight="72dp"
-                android:minWidth="260dp"
-                android:text="@string/allow_automation"
-                android:textSize="22sp"
-                android:visibility="gone" />
+                style="@style/InfoTitle"
+                android:text="@string/vehicle_report" />
 
             <TextView
                 android:id="@+id/hint"
                 style="@style/Metric.Note"
-                android:layout_marginTop="24dp" />
+                android:layout_marginTop="16dp" />
+
+            <Button
+                android:id="@+id/allow"
+                style="@style/DisplayAction"
+                android:text="@string/allow_automation"
+                android:visibility="gone" />
         </LinearLayout>
 
         <LinearLayout
@@ -104,10 +80,8 @@
 
             <Button
                 android:id="@+id/done"
-                style="@style/SetupTextButton"
-                android:layout_marginTop="12dp"
-                android:text="@string/signals_done"
-                android:textColor="@color/setup_accent" />
+                style="@style/BackButton"
+                android:text="@string/back_to_info" />
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

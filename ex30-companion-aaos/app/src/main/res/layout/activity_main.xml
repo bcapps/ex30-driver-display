@@ -11,6 +11,68 @@
         android:orientation="vertical"
         android:padding="32dp">
 
+        <LinearLayout
+            android:id="@+id/displayStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="16dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_driver_display" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/displayName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="VolvoNovum-Medium"
+                    android:textColor="@color/setup_title"
+                    android:textSize="24sp" />
+
+                <TextView
+                    android:id="@+id/connection"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite"
+                    android:drawablePadding="8dp"
+                    android:fontFamily="VolvoNovum-Regular"
+                    android:textColor="@color/setup_secondary"
+                    android:textSize="20sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/updateStatus"
+                style="@style/Metric.Note"
+                android:layout_marginStart="12dp"
+                android:layout_marginTop="0dp"
+                android:accessibilityLiveRegion="polite"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/updateBadge"
+                style="@style/Metric.Note"
+                android:layout_marginStart="12dp"
+                android:layout_marginTop="0dp"
+                android:accessibilityLiveRegion="polite"
+                android:background="@drawable/update_badge"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="8dp"
+                android:text="@string/update_available"
+                android:textColor="@color/setup_accent"
+                android:visibility="gone" />
+        </LinearLayout>
+
         <Space style="@style/SetupSpace" />
 
         <TextView
@@ -31,21 +93,11 @@
             android:layout_marginTop="12dp"
             android:accessibilityLiveRegion="polite"
             android:breakStrategy="balanced"
-            android:drawablePadding="12dp"
             android:fontFamily="VolvoNovum-Regular"
             android:gravity="center"
             android:maxWidth="760dp"
             android:textColor="@color/setup_secondary"
             android:textSize="24sp" />
-
-        <TextView
-            android:id="@+id/updateStatus"
-            style="@style/Metric.Note"
-            android:layout_marginTop="12dp"
-            android:accessibilityLiveRegion="polite"
-            android:breakStrategy="balanced"
-            android:maxWidth="560dp"
-            android:visibility="gone" />
 
         <LinearLayout
             android:id="@+id/progress"
@@ -135,10 +187,11 @@
         <Space style="@style/SetupSpace" />
 
         <Button
-            android:id="@+id/signals"
+            android:id="@+id/moreInfo"
             style="@style/SetupTextButton"
             android:layout_marginTop="12dp"
-            android:text="@string/vehicle_stats"
+            android:minHeight="80dp"
+            android:text="@string/more_info"
             android:textColor="@color/setup_accent"
             android:textSize="20sp" />
     </LinearLayout>

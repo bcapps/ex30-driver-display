@@ -30,13 +30,13 @@ Raw and displayed speed are requested at 10 Hz, power at 20 Hz and other continu
 
 ## Parked diagnostics
 
-Open **Vehicle stats** in setup to list the property IDs Android makes [visible to this app](https://developer.android.com/reference/android/car/hardware/property/CarPropertyManager#getPropertyList()). Missing IDs can mean either a permission limit or an unsupported property. The inventory includes manufacturer-specific IDs without reading their values.
+Open **More info → Vehicle report** in setup for a QR report of the property IDs Android makes [visible to this app](https://developer.android.com/reference/android/car/hardware/property/CarPropertyManager#getPropertyList()). Missing IDs can mean either a permission limit or an unsupported property. The inventory includes manufacturer-specific IDs without reading their values.
 
-If **Allow driving state** appears, you can grant access to the [current automation level](https://developer.android.com/reference/android/car/VehiclePropertyIds#VEHICLE_DRIVING_AUTOMATION_CURRENT_LEVEL). The paired display service remembers the distinct levels it receives while active. Reopen **Vehicle stats** after parking, before the app process exits. A level alone cannot identify Pilot Assist.
+If **Include driving state** appears, you can grant access to the [current automation level](https://developer.android.com/reference/android/car/VehiclePropertyIds#VEHICLE_DRIVING_AUTOMATION_CURRENT_LEVEL). The paired display service remembers the distinct levels it receives while active. Reopen **Vehicle report** after parking, before the app process exits. A level alone cannot identify Pilot Assist.
 
 Scan each QR code and copy the text, or share a clear image of each code. `LEVEL` is the parked reading, `SEEN` lists observed levels and `-` means no reading. `IDS` contains hexadecimal property IDs. Use `PAGE` and `COUNT` to check the report is complete.
 
-To investigate a disconnect, park with the Pi connected, step out without locking the car, then sit down and reopen **Vehicle stats** after the Pi reconnects. Each QR page reports local times (`HH:mm:ss.SSS`).
+To investigate a disconnect, park with the Pi connected, step out without locking the car, then sit down and reopen **Vehicle report** after the Pi reconnects. Each QR page reports local times (`HH:mm:ss.SSS`).
 
 - `DROP` records when the app detected the last disconnect. `PAUSE` means the service closed it, `RADIO` means Bluetooth went off, `LOST` means the link failed and `SWITCH` means the target changed. `SCREEN` is the [Android display state](https://developer.android.com/reference/android/view/Display#getState()) at that moment.
 - `RECONNECT` shows when the app first successfully wrote a Bluetooth snapshot after that drop. A dash means no matching reconnect was observed.

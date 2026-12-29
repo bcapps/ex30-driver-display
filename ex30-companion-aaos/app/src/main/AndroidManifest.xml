@@ -66,6 +66,11 @@
         </activity>
 
         <activity
+            android:name=".MoreInfoActivity"
+            android:exported="false"
+            android:theme="@style/SetupTheme" />
+
+        <activity
             android:name=".VehicleSignalsActivity"
             android:exported="false"
             android:theme="@style/SetupTheme" />

@@ -60,6 +60,7 @@ class DashboardUpdateTest {
         assertEquals(DashboardUpdate.Phase.Saving, phase)
         receive("info", saved = 7)
         assertEquals(DashboardUpdate.Phase.Saved, phase)
+        assertEquals(0, session.status.value.activeBuild)
         session.confirm()
         assertNull(session.next(true, 90))
     }
@@ -96,6 +97,7 @@ class DashboardUpdateTest {
         assertFalse(session.status.value.actionable)
         receive("info", active = 7, saved = 7)
         assertEquals(DashboardUpdate.Phase.Current, phase)
+        assertEquals(7, session.status.value.activeBuild)
         assertNull(session.next(true, 38050))
     }
 
@@ -103,8 +105,10 @@ class DashboardUpdateTest {
         session.next(true, 0)
         receive("info", active = 7, saved = 6)
         assertEquals(DashboardUpdate.Phase.Probing, phase)
+        assertNull(session.status.value.activeBuild)
         receive("start_failed", active = 0, saved = 7)
         assertEquals(DashboardUpdate.Phase.StartFailed, phase)
+        assertEquals(0, session.status.value.activeBuild)
         session.confirm()
         assertNull(session.next(true, 50))
     }
@@ -127,8 +131,35 @@ class DashboardUpdateTest {
         assertNull(session.next(true, 6000))
         receive("info", active = 9, saved = 9)
         assertEquals(DashboardUpdate.Phase.Current, phase)
+        assertEquals(9, session.status.value.activeBuild)
         session.confirm()
         assertNull(session.next(true, 7000))
+    }
+
+    @Test fun runningBuildSurvivesTransferAndRetryUntilTheDisplayReportsANewOne() {
+        receive("info", active = 5, saved = 5)
+        session.next(true, 0)
+        session.confirm()
+        session.next(true, 1)
+        assertEquals(5, session.status.value.activeBuild)
+        receive("rejected")
+        assertEquals(5, session.status.value.activeBuild)
+        session.confirm()
+        session.leaveSetup()
+        assertEquals(5, session.status.value.activeBuild)
+    }
+
+    @Test fun appWithoutAPackageCanReadTheRunningBuildButNeverStartAnUpdate() {
+        val check = DashboardUpdate()
+        assertNull(check.status.value.activeBuild)
+        assertEquals(mapOf("update" to "check"), check.next(true, 0))
+        assertNull(check.next(true, 5000))
+        assertNull(check.status.value.activeBuild)
+        check.reply("info", 5, 7, -1, "")
+        assertEquals(5, check.status.value.activeBuild)
+        assertEquals(DashboardUpdate.Phase.NoPackage, check.status.value.phase)
+        check.confirm()
+        assertNull(check.next(true, 6000))
     }
 
     @Test fun invalidAssetsAreNeverOffered() {

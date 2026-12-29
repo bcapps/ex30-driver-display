@@ -20,13 +20,10 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.ex30companion.databinding.ActivityVehicleSignalsBinding
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.time.Duration.Companion.milliseconds
 
 /** Parked only. A snapshot also works before a Pi has been paired. */
 class VehicleSignalsActivity : AppCompatActivity() {
@@ -39,57 +36,14 @@ class VehicleSignalsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ui = ActivityVehicleSignalsBinding.inflate(layoutInflater)
         setContentView(ui.root)
-        val width = resources.configuration.screenWidthDp
-        if (width >= 1160) ui.content.orientation = LinearLayout.HORIZONTAL
-        if (width < 760) ui.diagnostics.root.orientation = LinearLayout.VERTICAL
+        if (resources.configuration.screenWidthDp >= 1024) ui.content.orientation = LinearLayout.HORIZONTAL
         ui.done.setOnClickListener { finish() }
         ui.allow.setOnClickListener { requestAccess.launch(PERMISSION_CAR_DRIVING_STATE_3P) }
         ui.code.doOnLayout {
             lifecycleScope.launch {
-                repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                    launch { showReport() }
-                    BridgeClient.connection.collectLatest { link ->
-                        showTimings(link as? DisplayLink.Connected)
-                        while (isActive) {
-                            showUptime()
-                            if (link == DisplayLink.Paused) break
-                            delay(1000)
-                        }
-                    }
-                }
+                repeatOnLifecycle(Lifecycle.State.RESUMED) { showReport() }
             }
         }
-    }
-
-    private fun showTimings(connected: DisplayLink.Connected?) = with(ui.diagnostics) {
-        bluetooth.text = connected?.let { connectionTime(it.bluetoothMs) } ?: "–"
-        speed.text = when {
-            connected == null -> "–"
-            connected.firstSpeedMs == null -> getString(R.string.waiting_for_speed)
-            else -> connectionTime(connected.firstSpeedMs)
-        }
-        val lastPause = BridgeService.runtime.lastPause
-        pause.isVisible = lastPause != null
-        if (lastPause != null) {
-            pauseDuration.text = duration(lastPause.elapsedMs)
-            awake.text = duration(lastPause.awakeMs)
-            pauseCpu.text = seconds(lastPause.cpuMs)
-        }
-    }
-
-    private fun showUptime() = with(ui.diagnostics) {
-        val now = AppTime.now()
-        total.text = duration(now.elapsedMs)
-        active.text = duration(BridgeService.runtime.activeMs(now))
-        cpu.text = seconds(now.cpuMs)
-    }
-
-    private fun connectionTime(ms: Long) = if (ms < 1000) getString(R.string.milliseconds, ms) else seconds(ms)
-
-    private fun seconds(ms: Long) = getString(R.string.seconds, ms / 1000.0)
-
-    private fun duration(ms: Long) = ms.milliseconds.toComponents { hours, minutes, seconds, _ ->
-        "%d:%02d:%02d".format(hours, minutes, seconds)
     }
 
     private fun drivingAccess(): DrivingAccess {
@@ -105,34 +59,21 @@ class VehicleSignalsActivity : AppCompatActivity() {
 
     private suspend fun showReport() = with(ui) {
         val access = drivingAccess()
-        allow.isVisible = access == DrivingAccess.UNGRANTED
+        allow.isVisible = false
         pager.isVisible = false
         code.setImageDrawable(null)
-        count.setText(R.string.signals_loading)
+        hint.setText(R.string.signals_loading)
         val seen = SignalObservations.levels()
         val report = withContext(Dispatchers.IO) { readReport(access, seen) }
+        code.isVisible = report != null
         if (report == null) {
-            count.setText(R.string.signals_failed)
-            automation.isVisible = false
-            hint.isVisible = false
+            hint.setText(R.string.signals_failed)
             return@with
         }
-        count.text = resources.getQuantityString(R.plurals.signals_count, report.ids.size, report.ids.size, report.vendorCount)
-        automation.isVisible = true
-        automation.text = when (access) {
-            DrivingAccess.MISSING -> getString(R.string.automation_missing)
-            DrivingAccess.RESTRICTED -> getString(R.string.automation_restricted)
-            DrivingAccess.UNGRANTED -> getString(R.string.automation_optional)
-            DrivingAccess.GRANTED -> when {
-                VEHICLE_DRIVING_AUTOMATION_CURRENT_LEVEL !in report.ids -> getString(R.string.automation_hidden)
-                report.seen.isEmpty() -> getString(R.string.automation_unavailable)
-                else -> getString(R.string.automation_seen, report.seen.joinToString(", "))
-            }
-        }
+        allow.isVisible = access == DrivingAccess.UNGRANTED
         val pages = report.pages(Build.VERSION.SDK_INT)
         val page = MutableStateFlow(0)
         hint.setText(if (pages.size > 1) R.string.signals_hint_multiple else R.string.signals_hint)
-        hint.isVisible = true
         page.collectLatest { index ->
             val size = minOf(code.width, code.height)
             val image = withContext(Dispatchers.Default) {

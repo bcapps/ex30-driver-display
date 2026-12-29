@@ -4,15 +4,15 @@
 
 ## Checking the display
 
-Check the app in Park ([day](setup-day.png) · [night](setup-night.png)). The green dot means the car sent a reading. Look at the driver display to confirm it arrived. Use **Find another display** to switch displays or **Re-pair display** to restore a lost pairing.
+Check the top of the app in Park ([day](setup-day.png) · [night](setup-night.png)). The green dot beside **Connected** means the car sent a reading. Look at the driver display to confirm it arrived. Use **Find another display** to switch displays or **Re-pair display** to restore a lost pairing.
 
 | What you see | What to do |
 | --- | --- |
 | **Restart display to pair** on the Pi | Run `sudo systemctl restart ex30-display` on the Pi. Tap **Find display** in the car within three minutes. |
 | **Waiting for car** on the Pi | Open the car app and check Bluetooth. This message appears after six seconds without readings. |
-| **Waiting for your driver display to reconnect…** | Check Pi power. The app retries automatically. |
-| **Your driver display is no longer paired with this car.** | [Re-pair the display](#re-pair-from-the-car). |
-| **Driver display asleep** | Wake the center screen. The app pauses when the screen sleeps, even during charging. |
+| **Waiting to reconnect…** | Check Pi power. The app retries automatically. |
+| **Pairing lost** | [Re-pair the display](#re-pair-from-the-car). |
+| **Asleep** | Wake the center screen. The app pauses when the screen sleeps, even during charging. |
 | A dash for speed | Check vehicle speed permission in the car. The dash appears when speed data is unavailable. |
 | No **Update driver display** button | Wait for a connection in Park at zero speed. The car app offers an update only if it includes a newer [signed version](publishing.md). |
 | **Update saved** | The update takes effect the next time the driver display powers on. |
@@ -65,7 +65,9 @@ The panel sleeps immediately after a parked disconnect. During a driving disconn
 
 ## Connection and uptime
 
-Open the app in Park and tap [Vehicle stats](vehicle-stats.png). **Last pause** appears after the app resumes from a pause.
+Open the app in Park and tap [More info](vehicle-stats.png). **Software** shows the Android app version and build, plus the build the connected driver display is running. **Built-in** means the original software is running. A saved update appears here once it starts.
+
+**Last pause** appears after the app resumes from a pause. Open **Vehicle report** for the [diagnostic QR codes](../ex30-companion-aaos/docs/properties.md#parked-diagnostics).
 
 | Counter | What it measures |
 | --- | --- |

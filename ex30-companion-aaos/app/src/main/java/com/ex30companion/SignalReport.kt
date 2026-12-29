@@ -75,15 +75,13 @@ internal object SignalObservations {
 internal enum class DrivingAccess { MISSING, RESTRICTED, UNGRANTED, GRANTED }
 
 internal class SignalReport(
-    val ids: List<Int>,
+    private val ids: List<Int>,
     private val access: DrivingAccess,
     current: Int?,
     observations: List<Int>,
 ) {
     private val level = current?.takeIf { access == DrivingAccess.GRANTED && it in 0..5 }
-    val seen = if (access == DrivingAccess.GRANTED) (observations + listOfNotNull(level)).distinct().sorted() else emptyList()
-    // AAOS encodes the vendor group in the high nibble of the property ID.
-    val vendorCount = ids.count { it ushr 28 == 2 }
+    private val seen = if (access == DrivingAccess.GRANTED) (observations + listOfNotNull(level)).distinct().sorted() else emptyList()
 
     // Uppercase text keeps the codes compact and lets a phone copy the report as plain text.
     fun pages(api: Int): List<String> {

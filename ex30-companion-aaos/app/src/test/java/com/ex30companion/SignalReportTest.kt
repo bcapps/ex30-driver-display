@@ -52,14 +52,12 @@ class SignalReportTest {
     @Test fun onlyDistinctValidLevelsSurviveTheReturnToPark() {
         for (value in listOf(null, -1, 6, 1f, "1", 0, 2, 2, 0)) SignalObservations.automation(value)
         val report = SignalReport(listOf(automation), DrivingAccess.GRANTED, 0, SignalObservations.levels())
-        assertEquals(listOf(0, 2), report.seen)
         assertTrue(report.pages(36).single().contains("LEVEL 0 SEEN 0/2"))
     }
 
     @Test fun noPermissionStillExportsTheInventoryWithoutReadings() {
         for (access in listOf(DrivingAccess.MISSING, DrivingAccess.RESTRICTED, DrivingAccess.UNGRANTED)) {
             val report = SignalReport(listOf(0x21401111, 0x11400103), access, 1, listOf(0, 2))
-            assertEquals(1, report.vendorCount)
             val page = decode(report.pages(35).single())
             assertTrue(page.contains("API 35 DRIVING PERMISSION $access LEVEL - SEEN - DROP "))
             assertTrue(page.endsWith("COUNT 2 PAGE 1/1 IDS 11400103 21401111"))

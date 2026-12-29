@@ -32,7 +32,7 @@ An optional `update` field carries one command on a normal snapshot. The Pi repl
 
 | Android `update` | Pi `update` and fields |
 | --- | --- |
-| `check` on connection with a packaged dashboard | `info` with integer `active` and `saved` builds. Zero means built-in. `start_failed` carries the same fields after a failed launch. |
+| `check` on each connection | `info` with integer `active` and `saved` builds. Zero means built-in. `start_failed` carries the same fields after a failed launch. |
 | `part` with byte `offset` and base64 `data` of up to 1536 decoded bytes | `next` with the expected byte `offset`, or `ready` with the lowercase SHA-256 `digest` of the verified, test-rendered package. |
 | `save` with the matching `digest` | `info` after read-back. Android rechecks the version if the receipt is lost. |
 | `cancel` | Discard pending bytes. An authorized write finishes independently. |

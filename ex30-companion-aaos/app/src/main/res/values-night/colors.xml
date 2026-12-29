@@ -3,6 +3,7 @@
     <color name="setup_title">#FFFFFF</color>
     <color name="setup_secondary">#C2C2C2</color>
     <color name="setup_accent">#ACCAFF</color>
+    <color name="setup_badge">#34435B</color>
     <color name="setup_outline">#717883</color>
     <color name="setup_connected">#70BD85</color>
     <color name="setup_button_pressed">#385380</color>

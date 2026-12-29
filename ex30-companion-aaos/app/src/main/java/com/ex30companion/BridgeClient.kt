@@ -118,8 +118,8 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
     }
 
     private suspend fun serve(link: BluetoothSocket, started: Long) = coroutineScope {
-        val update = dashboard?.let(DashboardUpdate::from)
-        if (update != null) launch {
+        val update = dashboard?.let(DashboardUpdate::from) ?: DashboardUpdate()
+        launch {
             try {
                 readReplies(link.inputStream, update)
             } catch (_: IOException) {
@@ -135,7 +135,7 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
         }
     }
 
-    private suspend fun CoroutineScope.sendSnapshots(link: BluetoothSocket, started: Long, update: DashboardUpdate?) {
+    private suspend fun CoroutineScope.sendSnapshots(link: BluetoothSocket, started: Long, update: DashboardUpdate) {
         val worker = coroutineContext.job
         var status = DisplayLink.Connected(SystemClock.elapsedRealtime() - started, update = update)
         Log.i(TAG, "Bluetooth connected after ${status.bluetoothMs} ms")
@@ -145,7 +145,7 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
         var lastSent = 0L
         while (isActive) {
             val (sample, parked) = readings.current()
-            val command = update?.next(parked, SystemClock.elapsedRealtime())
+            val command = update.next(parked, SystemClock.elapsedRealtime())
             val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
             if (command != null || sample != previous || mode != previousMode || SystemClock.elapsedRealtime() - lastSent >= 1000L) {
                 val frame = snapshot(sample, mode)

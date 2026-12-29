@@ -119,12 +119,11 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         if (pairAfterRestart) showPairAction() else showSelected()
         ui.repair.setOnClickListener { begin(true) }
         ui.switchDisplay.setOnClickListener { begin(false) }
-        ui.signals.setOnClickListener { startActivity(Intent(this, VehicleSignalsActivity::class.java)) }
+        ui.moreInfo.setOnClickListener { startActivity(Intent(this, MoreInfoActivity::class.java)) }
     }
 
     private fun begin(recover: Boolean) {
         statusJob?.cancel()
-        ui.status.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
         repair?.close()
         repairing = recover
         pairAfterRestart = false
@@ -274,7 +273,7 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
     private fun forgetFirst(device: BluetoothDevice) {
         repair?.close()
         repairTarget = device.address
-        val message = getString(R.string.forget_first, device.name ?: BridgeSettings.DISPLAY_NAME)
+        val message = getString(R.string.forget_first, device.name ?: BridgeSettings.displayName(device.address))
         ui.status.text = message
         dialog = AlertDialog.Builder(this, R.style.SetupDialog)
             .setView(promptView(message).root)
@@ -376,7 +375,8 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
     }
 
     private fun showSearchAction() {
-        ui.updateStatus.isVisible = false
+        ui.displayStatus.isVisible = false
+        ui.status.isVisible = true
         ui.switchDisplay.isVisible = repairing
         ui.repair.setText(R.string.repair_display)
         ui.repair.isVisible = !repairing && BridgeSettings.address(this) != null
@@ -396,23 +396,24 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
             return
         }
         ui.repair.setText(R.string.repair_display)
-        val name = adapter?.bondedDevices?.firstOrNull { it.address == address }?.name ?: BridgeSettings.DISPLAY_NAME
+        ui.displayName.text = BridgeSettings.displayName(address)
         statusJob?.cancel()
         statusJob = lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 // A first speed reading on the same connection must not interrupt a transfer.
                 BridgeClient.connection.distinctUntilChangedBy { (it as? DisplayLink.Connected)?.update ?: it }
-                    .collectLatest { showLink(name, it) }
+                    .collectLatest(::showLink)
             }
         }
     }
 
-    private suspend fun showLink(name: String, link: DisplayLink) {
-        val connected = link as? DisplayLink.Connected
-        val dot = if (connected == null) 0 else R.drawable.connected_dot
-        ui.status.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, 0, 0, 0)
-        ui.status.text = if (connected == null) getString(link.label) else getString(R.string.connected_display, name)
-        val update = connected?.update ?: return showActions(link)
+    private suspend fun showLink(link: DisplayLink) {
+        ui.displayStatus.isVisible = true
+        ui.connection.setText(link.shortLabel)
+        val dot = if (link is DisplayLink.Connected) R.drawable.connected_dot else 0
+        ui.connection.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, 0, 0, 0)
+        if (link !is DisplayLink.Connected) return showActions(link)
+        val update = link.update
         try {
             update.status.collect { showActions(link) }
         } finally {
@@ -423,32 +424,37 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
 
     private fun showActions(link: DisplayLink) = with(ui) {
         val update = (link as? DisplayLink.Connected)?.update
-        val status = update?.status?.value
-        val busy = status?.busy == true
-        signals.isVisible = !busy
+        val state = update?.status?.value
+        val busy = state?.busy == true
+        moreInfo.isVisible = !busy
         switchDisplay.isVisible = !busy
         repair.isVisible = !busy && link != DisplayLink.Unpaired
         progress.isVisible = busy
-        if (busy) showProgress(status)
-        updateStatus.text = when (status?.phase) {
+        if (busy) showProgress(state)
+        updateBadge.isVisible = state?.phase == Phase.Available || state?.phase == Phase.ParkRequired
+        updateStatus.text = when (state?.phase) {
             Phase.Probing -> getString(R.string.update_probing)
+            Phase.Current -> getString(R.string.update_current)
+            else -> null
+        }
+        updateStatus.isVisible = updateStatus.text.isNotEmpty()
+        status.text = when (state?.phase) {
             Phase.Unavailable -> getString(R.string.update_unavailable)
             Phase.ParkRequired -> getString(R.string.update_park)
             Phase.Saved -> getString(R.string.update_saved)
-            Phase.Current -> getString(R.string.update_current)
             Phase.StartFailed -> getString(R.string.update_start_failed)
             Phase.Failed -> getString(R.string.update_failed)
             else -> null
         }
-        updateStatus.isVisible = updateStatus.text.isNotEmpty()
-        if (status?.actionable != true) updatePrompt?.dismiss()
+        status.isVisible = status.text.isNotEmpty()
+        if (state?.actionable != true) updatePrompt?.dismiss()
         when {
             link == DisplayLink.Unpaired -> showPrimary(R.string.repair_display) { begin(true) }
             link == DisplayLink.RadioOff -> showPrimary(R.string.enable_bluetooth) {
                 startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
             }
-            status?.actionable == true -> {
-                val title = if (status.phase == Phase.Failed) R.string.update_retry else R.string.update_display
+            state?.actionable == true -> {
+                val title = if (state.phase == Phase.Failed) R.string.update_retry else R.string.update_display
                 showPrimary(title) { confirmUpdate(update) }
             }
             else -> primary.isVisible = false

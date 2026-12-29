@@ -46,8 +46,10 @@ Once you see **active**, run `sudo reboot`. The terminal will disconnect. When t
 
 ## Update the driver display
 
-Open the car app in Park and wait for the driver display to connect. If the app includes a newer version, tap **Update driver display** → **Install update**. The transfer uses Bluetooth and needs no Wi-Fi.
+Open the car app in Park and wait for **Connected** beside the driver display name. If you see **Update available**, tap **Update driver display** → **Install update**. The transfer uses Bluetooth and needs no Wi-Fi.
 
 Stay in Park with the setup screen open and the driver display powered on. The percentage tracks the transfer. Keep waiting while the display checks and saves the update. Once you see **Update saved**, the update takes effect the next time the driver display powers on.
+
+After the display reconnects, tap **More info** to check the running driver display build and the Android app version.
 
 [Display help and pairing](docs/display-help.md) · [Build and test](docs/development.md) · [Publish a dashboard](docs/publishing.md)

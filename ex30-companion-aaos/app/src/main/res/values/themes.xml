@@ -23,12 +23,27 @@
         <item name="android:layout_weight">1</item>
     </style>
 
+    <style name="InfoTitle" parent="Metric.Note">
+        <item name="android:accessibilityHeading">true</item>
+        <item name="android:fontFamily">VolvoNovum-Bold</item>
+        <item name="android:textColor">@color/setup_title</item>
+        <item name="android:textSize">36sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="InfoColumn">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minWidth">480dp</item>
+        <item name="android:paddingHorizontal">16dp</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
     <style name="DiagnosticGroup">
-        <item name="android:layout_width">228dp</item>
+        <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:columnCount">2</item>
-        <item name="android:paddingHorizontal">16dp</item>
-        <item name="android:paddingTop">12dp</item>
+        <item name="android:layout_marginTop">20dp</item>
     </style>
 
     <style name="Metric">
@@ -37,7 +52,7 @@
         <item name="android:layout_marginTop">6dp</item>
         <item name="android:fontFamily">VolvoNovum-Regular</item>
         <item name="android:textColor">@color/setup_secondary</item>
-        <item name="android:textSize">17sp</item>
+        <item name="android:textSize">20sp</item>
     </style>
 
     <style name="Metric.Heading">
@@ -45,7 +60,7 @@
         <item name="android:layout_marginBottom">4dp</item>
         <item name="android:accessibilityHeading">true</item>
         <item name="android:fontFamily">VolvoNovum-Medium</item>
-        <item name="android:textSize">18sp</item>
+        <item name="android:textSize">22sp</item>
         <item name="android:textColor">@color/setup_title</item>
     </style>
 
@@ -63,6 +78,7 @@
         <item name="android:layout_columnWeight">1</item>
         <item name="android:gravity">end</item>
         <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:textColor">@color/setup_title</item>
     </style>
 
     <style name="SetupTextButton" parent="Widget.AppCompat.Button.Borderless">
@@ -86,7 +102,11 @@
     <style name="Metric.Note">
         <item name="android:gravity">center</item>
         <item name="android:maxWidth">450dp</item>
-        <item name="android:textSize">20sp</item>
+    </style>
+
+    <style name="BackButton" parent="SetupTextButton">
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="android:textColor">@color/setup_accent</item>
     </style>
 
     <style name="SetupButton" parent="Widget.AppCompat.Button">

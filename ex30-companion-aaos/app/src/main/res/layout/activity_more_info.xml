@@ -1,0 +1,79 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp">
+
+        <TextView
+            style="@style/InfoTitle"
+            android:text="@string/more_info" />
+
+        <LinearLayout
+            android:id="@+id/groups"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <LinearLayout style="@style/InfoColumn">
+                <GridLayout style="@style/DiagnosticGroup">
+                    <TextView style="@style/Metric.Heading" android:text="@string/software" />
+                    <View style="@style/MetricRule" />
+                    <TextView style="@style/Metric" android:text="@string/android_app" />
+                    <TextView android:id="@+id/appVersion" style="@style/Metric.Value" />
+                    <TextView style="@style/Metric" android:text="@string/driver_display" />
+                    <TextView android:id="@+id/displayBuild" style="@style/Metric.Value" />
+                </GridLayout>
+
+                <GridLayout style="@style/DiagnosticGroup">
+                    <TextView style="@style/Metric.Heading" android:text="@string/startup" />
+                    <View style="@style/MetricRule" />
+                    <TextView style="@style/Metric" android:text="@string/bluetooth" />
+                    <TextView android:id="@+id/bluetooth" style="@style/Metric.Value" />
+                    <TextView style="@style/Metric" android:text="@string/speed_data" />
+                    <TextView android:id="@+id/speed" style="@style/Metric.Value" />
+                </GridLayout>
+            </LinearLayout>
+
+            <LinearLayout style="@style/InfoColumn">
+                <GridLayout style="@style/DiagnosticGroup">
+                    <TextView style="@style/Metric.Heading" android:text="@string/app_uptime" />
+                    <View style="@style/MetricRule" />
+                    <TextView style="@style/Metric" android:text="@string/total" />
+                    <TextView android:id="@+id/total" style="@style/Metric.Value" />
+                    <TextView style="@style/Metric" android:text="@string/active" />
+                    <TextView android:id="@+id/active" style="@style/Metric.Value" />
+                    <TextView style="@style/Metric" android:text="@string/cpu_time" />
+                    <TextView android:id="@+id/cpu" style="@style/Metric.Value" />
+                </GridLayout>
+
+                <GridLayout android:id="@+id/pause" style="@style/DiagnosticGroup">
+                    <TextView style="@style/Metric.Heading" android:text="@string/last_pause" />
+                    <View style="@style/MetricRule" />
+                    <TextView style="@style/Metric" android:text="@string/duration" />
+                    <TextView android:id="@+id/pauseDuration" style="@style/Metric.Value" />
+                    <TextView style="@style/Metric" android:text="@string/android_awake" />
+                    <TextView android:id="@+id/awake" style="@style/Metric.Value" />
+                    <TextView style="@style/Metric" android:text="@string/cpu_time" />
+                    <TextView android:id="@+id/pauseCpu" style="@style/Metric.Value" />
+                </GridLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/report"
+            style="@style/DisplayAction"
+            android:text="@string/vehicle_report" />
+
+        <Button
+            android:id="@+id/done"
+            style="@style/BackButton"
+            android:text="@string/back_to_setup" />
+    </LinearLayout>
+</ScrollView>
