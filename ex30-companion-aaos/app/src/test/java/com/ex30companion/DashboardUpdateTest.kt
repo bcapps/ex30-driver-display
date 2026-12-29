@@ -1,0 +1,182 @@
+package com.ex30companion
+
+import android.car.VehicleGear.GEAR_DRIVE
+import android.car.VehicleGear.GEAR_PARK
+import android.car.VehiclePropertyIds.GEAR_SELECTION
+import android.car.VehiclePropertyIds.PERF_VEHICLE_SPEED
+import android.car.VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+import java.util.Base64
+import org.junit.Assert.*
+import org.junit.Test
+
+class DashboardUpdateTest {
+    private val bytes = ByteArray(3300) { it.toByte() }.apply {
+        ByteBuffer.wrap(this).putInt(0x45584431).putInt(7).putInt(size)
+    }
+    private val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    private val session = DashboardUpdate.from(bytes)!!
+    private val phase get() = session.status.value.phase
+
+    private fun receive(kind: String, active: Int = 0, saved: Int = 0, offset: Int = -1, digest: String = "") =
+        session.reply(kind, active, saved, offset, digest)
+
+    private fun start() {
+        assertEquals("check", session.next(false, 0)!!["update"])
+        receive("info")
+        session.confirm()
+        assertNull(session.next(false, 10))
+        assertEquals(DashboardUpdate.Phase.ParkRequired, phase)
+        assertNull(session.next(true, 20))
+        session.confirm()
+    }
+
+    private fun sendAll() {
+        start()
+        val parts = mutableListOf<Byte>()
+        for (offset in listOf(0, 1536, 3072)) {
+            val block = session.next(true, 30)!!
+            assertEquals("part", block["update"])
+            assertEquals(offset, block["offset"])
+            parts.addAll(Base64.getDecoder().decode(block["data"] as String).toList())
+            assertNull(session.next(true, 40))
+            receive("next", offset = parts.size + 1)
+            assertNull(session.next(true, 50))
+            receive("next", offset = parts.size)
+        }
+        assertArrayEquals(bytes, parts.toByteArray())
+        assertEquals(DashboardUpdate.Phase.Checking, phase)
+    }
+
+    @Test fun onlySaveTheIntendedPackageAndWaitForConfirmation() {
+        sendAll()
+        receive("ready", digest = "wrong")
+        assertNull(session.next(true, 60))
+        receive("ready", digest = hash)
+        assertEquals(mapOf("update" to "save", "digest" to hash), session.next(true, 70))
+        session.leaveSetup()
+        assertNull(session.next(false, 80))
+        assertEquals(DashboardUpdate.Phase.Saving, phase)
+        receive("info", saved = 7)
+        assertEquals(DashboardUpdate.Phase.Saved, phase)
+        session.confirm()
+        assertNull(session.next(true, 90))
+    }
+
+    @Test fun movingAfterVerificationStillPreventsTheWrite() {
+        sendAll()
+        receive("ready", digest = hash)
+        assertEquals("cancel", session.next(false, 70)!!["update"])
+        receive("ready", digest = hash)
+        assertNull(session.next(true, 80))
+        assertTrue(session.status.value.actionable)
+    }
+
+    @Test fun leavingSetupAndTimeoutRequireAnotherExplicitTap() {
+        start()
+        session.next(true, 40)
+        session.leaveSetup()
+        assertEquals("cancel", session.next(true, 50)!!["update"])
+        assertNull(session.next(true, 60))
+        session.confirm()
+        assertEquals(0, session.next(true, 70)!!["offset"])
+        assertEquals("cancel", session.next(true, 5070)!!["update"])
+        assertEquals(DashboardUpdate.Phase.Failed, phase)
+        assertNull(session.next(true, 5100))
+    }
+
+    @Test fun lostSaveReceiptChecksTheVersionWithoutRepeatingTheWrite() {
+        sendAll()
+        receive("ready", digest = hash)
+        session.next(true, 60)
+        assertEquals("check", session.next(true, 33000)!!["update"])
+        assertEquals("check", session.next(false, 38000)!!["update"])
+        assertEquals(DashboardUpdate.Phase.Confirming, phase)
+        assertFalse(session.status.value.actionable)
+        receive("info", active = 7, saved = 7)
+        assertEquals(DashboardUpdate.Phase.Current, phase)
+        assertNull(session.next(true, 38050))
+    }
+
+    @Test fun aFailedLaunchIsDistinctFromAnUpdateWaitingToStart() {
+        session.next(true, 0)
+        receive("info", active = 7, saved = 6)
+        assertEquals(DashboardUpdate.Phase.Probing, phase)
+        receive("start_failed", active = 0, saved = 7)
+        assertEquals(DashboardUpdate.Phase.StartFailed, phase)
+        session.confirm()
+        assertNull(session.next(true, 50))
+    }
+
+    @Test fun retryRequiresConfirmationAndRestartsAtTheFirstByte() {
+        sendAll()
+        receive("rejected")
+        assertEquals(DashboardUpdate.Phase.Failed, phase)
+        receive("ready", digest = hash)
+        assertNull(session.next(true, 60))
+        session.confirm()
+        assertEquals(0, session.next(true, 70)!!["offset"])
+    }
+
+    @Test fun silentDisplayOrNewerDashboardDoesNotReceiveData() {
+        session.next(true, 0)
+        assertNull(session.next(true, 5000))
+        assertEquals(DashboardUpdate.Phase.Unavailable, phase)
+        session.confirm()
+        assertNull(session.next(true, 6000))
+        receive("info", active = 9, saved = 9)
+        assertEquals(DashboardUpdate.Phase.Current, phase)
+        session.confirm()
+        assertNull(session.next(true, 7000))
+    }
+
+    @Test fun invalidAssetsAreNeverOffered() {
+        assertNull(DashboardUpdate.from(bytes.copyOf(10)))
+        assertNull(DashboardUpdate.from(bytes.copyOf(bytes.size - 1)))
+        assertNull(DashboardUpdate.from(bytes.copyOf(65537)))
+        assertNull(DashboardUpdate.from(bytes.clone().apply { this[0] = 0 }))
+        assertNull(DashboardUpdate.from(bytes.clone().apply { this[7] = 0 }))
+    }
+
+    @Test fun requireParkAndBothFreshSpeedsEvenWhenTheInstrumentsHoldZero() {
+        val readings = VehicleStateRepository()
+        val second = 1_000_000_000L
+        fun speed(value: Float?, time: Long) {
+            readings.updateTimed(PERF_VEHICLE_SPEED, value, time, time)
+            readings.updateTimed(PERF_VEHICLE_SPEED_DISPLAY, value, time, time)
+        }
+        speed(0f, second)
+        assertFalse(readings.parkedForUpdate(second))
+        readings.update(GEAR_SELECTION, GEAR_PARK)
+        assertTrue(readings.parkedForUpdate(second))
+        readings.update(GEAR_SELECTION, GEAR_DRIVE)
+        assertFalse(readings.parkedForUpdate(second))
+        readings.update(GEAR_SELECTION, GEAR_PARK)
+        assertFalse(readings.parkedForUpdate(3 * second))
+        assertTrue(readings.sample.at(3 * second).hasSpeed)
+        speed(0f, 4 * second)
+        readings.updateTimed(PERF_VEHICLE_SPEED, -0.1f, 4 * second + 1, 4 * second + 1)
+        assertFalse(readings.parkedForUpdate(4 * second + 1))
+        speed(0f, 5 * second)
+        readings.update(PERF_VEHICLE_SPEED, null)
+        assertFalse(readings.parkedForUpdate(5 * second))
+        speed(0f, 6 * second)
+        speed(null, 6 * second + 1)
+        assertFalse(readings.parkedForUpdate(6 * second + 1))
+        speed(0f, 7 * second)
+        readings.clear()
+        assertFalse(readings.parkedForUpdate(7 * second))
+    }
+
+    @Test fun gearUnavailableAtThePreviousTimestampRevokesPermission() {
+        val readings = VehicleStateRepository()
+        readings.updateTimed(PERF_VEHICLE_SPEED, 0f, 10, 10)
+        readings.updateTimed(PERF_VEHICLE_SPEED_DISPLAY, 0f, 10, 10)
+        readings.update(GEAR_SELECTION, GEAR_PARK, 10)
+        assertTrue(readings.parkedForUpdate(10))
+        readings.update(GEAR_SELECTION, null, 10)
+        readings.update(GEAR_SELECTION, GEAR_PARK, 10)
+        assertFalse(readings.parkedForUpdate(11))
+    }
+}

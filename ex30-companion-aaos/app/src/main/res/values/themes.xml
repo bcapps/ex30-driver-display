@@ -4,6 +4,19 @@
         <item name="android:windowBackground">@color/setup_surface</item>
     </style>
 
+    <style name="UpdateDialog" parent="Theme.AppCompat.DayNight.Dialog.Alert">
+        <item name="buttonBarPositiveButtonStyle">@style/InstallButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/SetupTextButton</item>
+        <item name="android:windowBackground">@color/setup_surface</item>
+    </style>
+
+    <style name="InstallButton" parent="SetupButton">
+        <item name="android:minWidth">220dp</item>
+        <item name="android:minHeight">72dp</item>
+        <item name="android:layout_marginStart">24dp</item>
+        <item name="android:textSize">24sp</item>
+    </style>
+
     <style name="SetupSpace">
         <item name="android:layout_width">1dp</item>
         <item name="android:layout_height">0dp</item>

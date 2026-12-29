@@ -10,6 +10,10 @@ BLUEZ = Path("/var/lib/bluetooth")
 RASPI_CONFIG = ["/usr/bin/raspi-config", "nonint"]
 
 
+def boot_partition():
+    return Path("/boot/firmware") if Path("/boot/firmware/config.txt").is_file() else Path("/boot")
+
+
 def bond_saved():
     with OWNER.open(encoding="ascii") as owner:
         address = owner.readline(19).strip().upper()

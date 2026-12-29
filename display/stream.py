@@ -39,7 +39,7 @@ class Stream:
         self.deadline = self.started + HOLD_SECONDS
         self.awaiting_speed = True
 
-    def feed(self, data):
+    def feed(self, data, observe=None):
         self.buffer.extend(data)
         while (end := self.buffer.find(b"\n")) >= 0:
             if end > MAX_LINE:
@@ -53,6 +53,10 @@ class Stream:
             speed = fields.get("speed_display_aaos")
             if speed is not None and (type(speed) not in (int, float) or not -100 <= speed <= 100):
                 raise ValueError("Invalid display speed")
+            if observe:
+                observe(fields)
+            if "update" in fields:
+                fields = {k: v for k, v in fields.items() if k not in ("update", "offset", "data", "digest")}
             now = time.monotonic()
             if not self.live:
                 print(f"First snapshot received after {(now - self.started) * 1000:.0f} ms", flush=True)

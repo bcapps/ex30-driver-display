@@ -37,6 +37,22 @@
             android:textColor="@color/setup_secondary"
             android:textSize="24sp" />
 
+        <TextView
+            android:id="@+id/updateStatus"
+            style="@style/Metric.Note"
+            android:layout_marginTop="12dp"
+            android:accessibilityLiveRegion="polite"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/update"
+            style="@style/SetupButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
+            android:text="@string/update_display"
+            android:visibility="gone" />
+
         <Button
             android:id="@+id/find"
             style="@style/SetupButton"
@@ -51,6 +67,13 @@
             android:layout_height="wrap_content"
             android:gravity="center_horizontal"
             android:orientation="vertical" />
+
+        <Button
+            android:id="@+id/switchDisplay"
+            style="@style/SetupTextButton"
+            android:layout_marginTop="12dp"
+            android:text="@string/find_another_display"
+            android:visibility="gone" />
 
         <Button
             android:id="@+id/repair"

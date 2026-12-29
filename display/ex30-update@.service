@@ -1,0 +1,14 @@
+[Unit]
+Description=Verify and save one EX30 dashboard
+
+[Service]
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+Environment=LIBMOUNT_FORCE_MOUNT2=always
+ExecStart=/usr/bin/python3 -EsB /opt/ex30-display/save_dashboard.py
+ExecStopPost=/usr/bin/python3 -EsB /opt/ex30-display/save_dashboard.py protect
+RuntimeMaxSec=25
+TimeoutStopSec=10
+NoNewPrivileges=yes
+UMask=0077

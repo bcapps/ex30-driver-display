@@ -33,6 +33,8 @@ import com.ex30companion.databinding.DisplayChoiceBinding
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
@@ -51,6 +53,7 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
     private var repairTarget: String? = null
     private var pairAfterRestart = false
     private var dialog: AlertDialog? = null
+    private var updatePrompt: AlertDialog? = null
     private val permissions = listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
 
     private val requestAccess = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -122,11 +125,13 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
             } else begin(false)
         }
         ui.repair.setOnClickListener { begin(true) }
+        ui.switchDisplay.setOnClickListener { begin(false) }
         ui.signals.setOnClickListener { startActivity(Intent(this, VehicleSignalsActivity::class.java)) }
     }
 
     private fun begin(recover: Boolean) {
         statusJob?.cancel()
+        showUpdate(null)
         ui.diagnostics.root.isVisible = false
         ui.status.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
         repair?.close()
@@ -373,6 +378,18 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         statusJob?.cancel()
         statusJob = lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                launch {
+                    BridgeClient.connection.map { (it as? DisplayLink.Connected)?.update }
+                        .distinctUntilChanged().collectLatest { update ->
+                            if (update == null) return@collectLatest showUpdate(null)
+                            try {
+                                update.status.collect { showUpdate(update) }
+                            } finally {
+                                update.leaveSetup()
+                                updatePrompt?.dismiss()
+                            }
+                        }
+                }
                 BridgeClient.connection.collectLatest { link ->
                     showLink(name, link)
                     while (isActive) {
@@ -381,6 +398,41 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
                         delay(1000)
                     }
                 }
+            }
+        }
+    }
+
+    private fun showUpdate(update: DashboardUpdate?) {
+        val status = update?.status?.value
+        val actionable = status?.actionable == true
+        val busy = status?.busy == true
+        ui.find.isVisible = update == null
+        ui.switchDisplay.isVisible = update != null && !busy
+        ui.repair.isVisible = !busy && (update != null || BridgeSettings.address(this) != null)
+        ui.update.isVisible = actionable
+        if (!actionable) updatePrompt?.dismiss()
+        ui.updateStatus.text = when (status?.phase) {
+            DashboardUpdate.Phase.Unavailable -> getString(R.string.update_unavailable)
+            DashboardUpdate.Phase.ParkRequired -> getString(R.string.update_park)
+            DashboardUpdate.Phase.Sending -> getString(R.string.update_sending, status.percent)
+            DashboardUpdate.Phase.Checking -> getString(R.string.update_checking)
+            DashboardUpdate.Phase.Saving -> getString(R.string.update_saving)
+            DashboardUpdate.Phase.Confirming -> getString(R.string.update_confirming)
+            DashboardUpdate.Phase.Saved -> getString(R.string.update_saved)
+            DashboardUpdate.Phase.Current -> getString(R.string.update_current)
+            DashboardUpdate.Phase.StartFailed -> getString(R.string.update_start_failed)
+            DashboardUpdate.Phase.Failed -> getString(R.string.update_failed)
+            else -> null
+        }
+        ui.updateStatus.isVisible = ui.updateStatus.text.isNotEmpty()
+        if (actionable && update != null) {
+            ui.update.setText(if (status.phase == DashboardUpdate.Phase.Failed) R.string.update_retry else R.string.update_display)
+            ui.update.setOnClickListener {
+                updatePrompt = AlertDialog.Builder(this, R.style.UpdateDialog)
+                    .setView(R.layout.update_prompt)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.update_install) { _, _ -> update.confirm() }
+                    .show()
             }
         }
     }

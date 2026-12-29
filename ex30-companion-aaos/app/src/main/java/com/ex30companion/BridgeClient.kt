@@ -12,14 +12,17 @@ import android.view.Display
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
+import java.io.InputStream
 import java.util.UUID
 
 /** One bonded display, one writer, and no queue of old speed readings. */
@@ -30,6 +33,13 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
     private var target: String? = null
     private var job: Job? = null
     private var socket: BluetoothSocket? = null
+    private val dashboard by lazy {
+        try {
+            context.assets.open("dashboard.ex30").use { it.readBytes() }
+        } catch (_: IOException) {
+            null
+        }
+    }
 
     @Synchronized
     fun setTarget(address: String?) {
@@ -90,7 +100,7 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
                 open(address, worker)?.use { link ->
                     link.connect()
                     try {
-                        sendSnapshots(link, started)
+                        serve(link, started)
                     } finally {
                         started = SystemClock.elapsedRealtime()
                     }
@@ -107,19 +117,40 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
         }
     }
 
-    private suspend fun CoroutineScope.sendSnapshots(link: BluetoothSocket, started: Long) {
+    private suspend fun serve(link: BluetoothSocket, started: Long) = coroutineScope {
+        val update = dashboard?.let(DashboardUpdate::from)
+        if (update != null) launch {
+            try {
+                readReplies(link.inputStream, update)
+            } catch (_: IOException) {
+                // Closing the socket interrupts reads as well as writes.
+            } finally {
+                runCatching { link.close() }
+            }
+        }
+        try {
+            sendSnapshots(link, started, update)
+        } finally {
+            runCatching { link.close() }
+        }
+    }
+
+    private suspend fun CoroutineScope.sendSnapshots(link: BluetoothSocket, started: Long, update: DashboardUpdate?) {
         val worker = coroutineContext.job
-        var status = DisplayLink.Connected(SystemClock.elapsedRealtime() - started)
+        var status = DisplayLink.Connected(SystemClock.elapsedRealtime() - started, update = update)
         Log.i(TAG, "Bluetooth connected after ${status.bluetoothMs} ms")
         val writer = link.outputStream.bufferedWriter()
         var previous: DisplayFrame? = null
         var previousMode = -1
         var lastSent = 0L
         while (isActive) {
-            val sample = readings.sample.at(SystemClock.elapsedRealtimeNanos())
+            val (sample, parked) = readings.current()
+            val command = update?.next(parked, SystemClock.elapsedRealtime())
             val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-            if (sample != previous || mode != previousMode || SystemClock.elapsedRealtime() - lastSent >= 1000L) {
-                writer.write(snapshot(sample, mode).toString())
+            if (command != null || sample != previous || mode != previousMode || SystemClock.elapsedRealtime() - lastSent >= 1000L) {
+                val frame = snapshot(sample, mode)
+                command?.forEach { (field, value) -> frame.put(field, value) }
+                writer.write(frame.toString())
                 writer.newLine()
                 writer.flush()
                 lastSent = SystemClock.elapsedRealtime()
@@ -133,6 +164,29 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
                 previousMode = mode
             }
             delay(50)
+        }
+    }
+
+    private fun readReplies(input: InputStream, update: DashboardUpdate) {
+        val reader = input.buffered()
+        val line = StringBuilder()
+        while (true) {
+            val byte = reader.read()
+            if (byte < 0) return
+            if (byte != 10) {
+                if (line.length < 256) line.append(byte.toChar())
+                continue
+            }
+            try {
+                if (line.length < 256) {
+                    val reply = JSONObject(line.toString())
+                    update.reply(reply.optString("update"), reply.optInt("active", -1),
+                        reply.optInt("saved", -1), reply.optInt("offset", -1), reply.optString("digest"))
+                }
+            } catch (_: JSONException) {
+                // A malformed reply cannot advance an update or interrupt telemetry.
+            }
+            line.clear()
         }
     }
 

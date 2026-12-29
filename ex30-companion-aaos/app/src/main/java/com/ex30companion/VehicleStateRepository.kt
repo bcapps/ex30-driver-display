@@ -1,5 +1,6 @@
 package com.ex30companion
 
+import android.car.VehicleGear
 import android.car.VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE
 import android.car.VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED
 import android.car.VehiclePropertyIds.EV_CHARGE_STATE
@@ -9,6 +10,7 @@ import android.car.VehiclePropertyIds.PERF_VEHICLE_SPEED
 import android.car.VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY
 import android.car.hardware.property.EvChargeState.STATE_CHARGING
 import android.car.hardware.property.EvChargeState.STATE_UNKNOWN
+import android.os.SystemClock
 
 internal const val HOLD_NS = 5_000_000_000L
 
@@ -22,19 +24,46 @@ class VehicleStateRepository {
     // A gap must neither rewind the stream nor extend the last good reading.
     private val lastMeasured = mutableMapOf<Int, Long>()
     private var trips = TripMeter()
+    private var rawStoppedAt = 0L
+    private var displayedStoppedAt = 0L
 
-    @Volatile var sample = DisplaySample()
+    internal var sample = DisplaySample()
         private set
 
+    // The parking decision must describe the very same frame sent over Bluetooth.
+    @Synchronized
+    internal fun current(): Pair<DisplayFrame, Boolean> {
+        val now = SystemClock.elapsedRealtimeNanos()
+        return sample.at(now) to parkedForUpdate(now)
+    }
+
+    @Synchronized
     fun clear() {
+        rawStoppedAt = 0L
+        displayedStoppedAt = 0L
         lastMeasured.clear()
         trips = TripMeter()
         sample = DisplaySample()
     }
 
+    // Display continuity tolerates brief signal gaps. Installation must fail closed.
+    internal fun parkedForUpdate(nowNs: Long): Boolean {
+        fun fresh(time: Long) = time > 0 && nowNs - time in 0 until 2_000_000_000L
+        return sample.values[GEAR_SELECTION] == VehicleGear.GEAR_PARK &&
+            fresh(rawStoppedAt) && fresh(displayedStoppedAt)
+    }
+
+    private fun stopped(id: Int, time: Long) {
+        if (id == PERF_VEHICLE_SPEED) rawStoppedAt = time
+        if (id == PERF_VEHICLE_SPEED_DISPLAY) displayedStoppedAt = time
+    }
+
+    @Synchronized
     fun updateTimed(id: Int, value: Float?, measuredAtNs: Long, nowNs: Long) {
+        if (value != 0f || measuredAtNs !in 1..nowNs) stopped(id, 0L)
         if (measuredAtNs !in 1..nowNs || measuredAtNs <= (lastMeasured[id] ?: 0L)) return
         lastMeasured[id] = measuredAtNs
+        if (value == 0f) stopped(id, measuredAtNs)
         if (value == null || !value.isFinite()) return
         if ((id == PERF_VEHICLE_SPEED || id == PERF_VEHICLE_SPEED_DISPLAY) && value !in -100f..100f) return
         val reading = TimedReading(value, measuredAtNs)
@@ -44,8 +73,10 @@ class VehicleStateRepository {
         update(id, reading)
     }
 
+    @Synchronized
     fun update(id: Int, raw: Any?, measuredAtNs: Long = 0L) {
-        if (id == GEAR_SELECTION && measuredAtNs > 0) {
+        if (raw == null) stopped(id, 0L)
+        if (id == GEAR_SELECTION && raw != null && measuredAtNs > 0) {
             if (measuredAtNs <= (lastMeasured[id] ?: 0L)) return
             lastMeasured[id] = measuredAtNs
         }

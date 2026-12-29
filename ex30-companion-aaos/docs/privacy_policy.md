@@ -8,4 +8,4 @@ App uptime and pause counters live in memory on the head unit and reset with the
 
 The optional **Vehicle signals** report stays on the head unit. Its QR codes include app and Android API versions, visible property IDs, driving state permission status and observed automation levels. They also show local times for the last disconnect, the first reconnect and up to ten recent ignition states. These observations clear when the app process ends. The app never sends the report to the Pi or a server. You choose whether to share the codes.
 
-The Android app stores the selected Pi’s Bluetooth address in its private preferences. The Pi stores the selected car’s Bluetooth address in its service state directory. Android and BlueZ retain their own pairing keys. The project includes instructions for clearing a pairing. [Setup](../../SETUP.md)
+The Android app stores the selected Pi’s Bluetooth address in its private preferences. The Pi stores the selected car’s Bluetooth address in its service state directory. Android and BlueZ retain their own pairing keys. You can [clear the saved car](../../docs/display-help.md#clear-the-saved-car).

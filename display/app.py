@@ -5,10 +5,13 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
 
-from dashboard import frame_painter
+import dashboard_loader
 
 
 def main():
+    dashboard_loader.activate()
+    from dashboard import frame_painter
+
     window = Gtk.Window(title="EX30 Driver Display")
     window.set_decorated(False)
     area = Gtk.DrawingArea()

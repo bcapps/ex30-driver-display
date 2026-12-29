@@ -10,7 +10,7 @@ try:
 except ImportError as error:
     raise SystemExit(f"Native display bindings unavailable: {error}")
 
-from dashboard import frame_painter
+import dashboard_loader
 
 
 def connected_panel():
@@ -86,6 +86,9 @@ class Screen:
 
 def main():
     screen = Screen()
+    dashboard_loader.activate()
+    from dashboard import frame_painter
+
     loop = GLib.MainLoop()
     pending = False
     failure = None

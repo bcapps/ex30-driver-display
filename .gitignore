@@ -10,10 +10,12 @@ upload-keystore.jks
 *.p12
 *.pepk
 local.properties
+signing.key
 
 # Maintainer-only working notes (Play listing copy, signing runbook).
 # Local reference for building/uploading releases — not public content.
 _local/
+ex30-companion-aaos/app/src/main/assets/dashboard.ex30
 
 # ── Build outputs (release artifacts are uploaded, never committed) ──
 *.aab

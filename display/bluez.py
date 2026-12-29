@@ -1,4 +1,5 @@
 """One authenticated Bluetooth Classic profile for a dedicated display."""
+import json
 import os
 import socket
 import time
@@ -8,8 +9,10 @@ import cairo
 import dbus
 import dbus.service
 from gi.repository import GLib
+import dashboard_loader
 from cluster import PairingPrompt, WAITING_FOR_CAR
 from recovery import RecoveryService, RepairCode
+from updates import Transfer
 
 SERVICE = "9e457bc1-0291-4dcb-8427-919da22db81f"
 PATH = "/com/bcapps/EX30Display"
@@ -62,6 +65,7 @@ class Receiver(dbus.service.Object):
         self.owner_file = Path(os.environ["STATE_DIRECTORY"]) / "car"
         self.owner = self.owner_file.read_text().strip() if self.owner_file.exists() else None
         self.link = None
+        self.transfer = Transfer(self.reply) if self.owner and dashboard_loader.available else None
         self.device = None
         self.watch = None
         self.recovery = None
@@ -120,7 +124,8 @@ class Receiver(dbus.service.Object):
         self.recovery = RecoveryService(self.bus, self.controller, self)
 
     def can_repair(self):
-        return bool(self.owner and not self.link and not self.restarting and not self.repair_window)
+        return bool(self.owner and not self.link and not self.restarting and not self.repair_window
+                    and not (self.transfer and self.transfer.saving))
 
     def request_repair(self):
         self.restarting = True
@@ -229,13 +234,25 @@ class Receiver(dbus.service.Object):
         if sender == self.bluez and self.device == device:
             self.disconnect()
 
+    def reply(self, status, **values):
+        if self.link:
+            message = (json.dumps(dict(update=status, **values)) + "\n").encode()
+            try:
+                if self.link.send(message) != len(message):
+                    self.disconnect()
+            except BlockingIOError:
+                pass  # The sender times out and rechecks the saved version.
+            except OSError:
+                self.disconnect()
+
     def read(self, source, condition):
         try:
             data = self.link.recv(65536)
             if not data or condition & (GLib.IO_ERR | GLib.IO_HUP):
                 self.disconnect()
                 return False
-            self.stream.feed(data)
+            observe = self.transfer.frame if self.transfer else None
+            self.stream.feed(data, observe)
             if self.stream.live:
                 self.redraw()
         except BlockingIOError:
@@ -247,6 +264,8 @@ class Receiver(dbus.service.Object):
         return True
 
     def disconnect(self):
+        if self.transfer:
+            self.transfer.reset()
         if self.watch is not None:
             GLib.source_remove(self.watch)
             self.watch = None
@@ -267,6 +286,8 @@ class Receiver(dbus.service.Object):
         self.redraw()
 
     def tick(self):
+        if self.transfer:
+            self.transfer.tick()
         if self.recovery:
             self.recovery.update()
         if self.code.visible != self.shown_code:

@@ -1,8 +1,8 @@
 # Calm display Bluetooth stream
 
-The Pi advertises a bonded RFCOMM service with UUID `9e457bc1-0291-4dcb-8427-919da22db81f`. Android discovers the RFCOMM channel via SDP. There is one car-to-Pi stream, UTF-8 JSON with one object per newline. [Android RFCOMM sockets](https://developer.android.com/reference/android/bluetooth/BluetoothDevice#createRfcommSocketToServiceRecord(java.util.UUID)) · [BlueZ profile API](https://bluez.readthedocs.io/en/latest/profile-api/)
+The Pi advertises a bonded RFCOMM service with UUID `9e457bc1-0291-4dcb-8427-919da22db81f`. Android discovers the RFCOMM channel via SDP. One socket carries UTF-8 JSON with one object per newline in each direction. [Android RFCOMM sockets](https://developer.android.com/reference/android/bluetooth/BluetoothDevice#createRfcommSocketToServiceRecord(java.util.UUID)) · [BlueZ profile API](https://bluez.readthedocs.io/en/latest/profile-api/)
 
-Every line is one complete, flat snapshot, limited to 4096 bytes before the newline. All values are scalars. The required fields are `speed_unit` (`mph`, `km/h`, `m/s`) and `distance_unit` (`mi`, `km`, `m`). This sample describes 60 mph and 100 miles of range.
+Every line from Android is one complete, flat snapshot, limited to 4096 bytes before the newline. All values are scalars. The required fields are `speed_unit` (`mph`, `km/h`, `m/s`) and `distance_unit` (`mi`, `km`, `m`). This sample describes 60 mph and 100 miles of range.
 
 ```json
 {"speed_display_aaos":26.8224,"speed_unit":"mph","range_m_aaos":160934.4,"distance_unit":"mi","night_mode":false}
@@ -25,3 +25,18 @@ Android sends changed readings up to 20 times a second and a current snapshot at
 Android holds speed and battery power independently for five seconds from the last valid measurement. Newer measurements refresh an unchanged value. Replayed timestamps and temporary gaps do not restart the timer. A missing speed also clears `start_cue`.
 
 After a driving disconnect the Pi holds the instruments until five seconds after the last snapshot. It drops turn pulses and the starting cue on disconnect. It retains the range and battery until the next snapshot or standby. A parked disconnect goes straight to standby.
+
+## Dashboard updates
+
+An optional `update` field carries one command on a normal snapshot. The Pi replies with a separate JSON line under 256 bytes. The [standard installer](../../SETUP.md#set-up-the-pi) sets up the receiver and its public verification key. Only the saved car can use it.
+
+| Android `update` | Pi `update` and fields |
+| --- | --- |
+| `check` on connection with a packaged dashboard | `info` with integer `active` and `saved` builds. Zero means built-in. `start_failed` carries the same fields after a failed launch. |
+| `part` with byte `offset` and base64 `data` of up to 1536 decoded bytes | `next` with the expected byte `offset`, or `ready` with the lowercase SHA-256 `digest` of the verified, test-rendered package. |
+| `save` with the matching `digest` | `info` after read-back. Android rechecks the version if the receipt is lost. |
+| `cancel` | Discard pending bytes. An authorized write finishes independently. |
+
+The sender waits for each acknowledgement while live readings continue. It requires confirmation in setup, Park and zero raw and displayed speeds measured within two seconds. The Pi checks every intervening snapshot for `gear_selected` equal to `P` and numeric `speed_display_aaos` equal to zero. A rejection returns `rejected`. A disconnect discards unfinished transfers. The final save must arrive within five seconds of `ready`.
+
+The signed package is at most 65,536 bytes. Its 12-byte header contains ASCII `EXD1`, build 1–2,147,483,647 and total length including signature. Both numbers are unsigned big-endian 32-bit integers. The UTF-8 JSON body maps exactly `stream`, `cluster` and `dashboard` to source text. A 64-byte Ed25519 signature covers the header and body. The build number must exceed the saved build number. The Pi checks the signature, flushes a temporary file, replaces `dashboard.ex30` and verifies the result with the boot partition read-only. The dashboard starts at the next boot.

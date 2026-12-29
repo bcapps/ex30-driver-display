@@ -3,9 +3,9 @@ import os
 import subprocess
 from pathlib import Path
 
-from protect_storage import OWNER, RASPI_CONFIG, configured, stage_protection
+from protect_storage import OWNER, RASPI_CONFIG, boot_partition, configured, stage_protection
 
-BOOT = Path("/boot/firmware") if Path("/boot/firmware/config.txt").is_file() else Path("/boot")
+BOOT = boot_partition()
 MARKER = BOOT / "ex30-repair-pending"
 REQUEST = Path("/run/ex30-display/request-repair")
 READY = Path("/run/ex30-repair-ready")

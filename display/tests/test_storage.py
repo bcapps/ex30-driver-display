@@ -7,6 +7,14 @@ import protect_storage as storage
 
 
 class StorageProtectionTests(unittest.TestCase):
+    def test_boot_partition_follows_the_firmware_config(self):
+        with patch.object(Path, "is_file", autospec=True) as exists:
+            exists.return_value = True
+            self.assertEqual(storage.boot_partition(), Path("/boot/firmware"))
+            exists.assert_called_once_with(Path("/boot/firmware/config.txt"))
+            exists.return_value = False
+            self.assertEqual(storage.boot_partition(), Path("/boot"))
+
     def test_requires_the_saved_cars_classic_key(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

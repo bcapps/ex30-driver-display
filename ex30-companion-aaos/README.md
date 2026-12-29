@@ -1,9 +1,34 @@
 # EX30 Driver Display for Android Automotive
 
-The parked setup screen pairs with a Pi by name. A connected-device foreground service reads the EX30’s vehicle properties, observes Android’s light/dark configuration and sends complete snapshots to the selected display through a bonded Bluetooth Classic socket. [Setup and build instructions](../SETUP.md) · [Vehicle properties](docs/properties.md) · [Bluetooth protocol](pi_bridge/protocol.md)
+[Set up the display](../SETUP.md) · [Build and test locally](../docs/development.md#android-automotive) · [Vehicle properties](docs/properties.md) · [Bluetooth protocol](pi_bridge/protocol.md)
 
-The application ID is `com.bcapps.ex30display`. The package name for source classes remains `com.ex30companion` to keep the shared history easy to merge. Every Android build runs the upstream vehicle-property write API check.
+The car app reads vehicle properties and Android’s day or night mode. A foreground service sends complete snapshots to the paired display over Bluetooth Classic. Every Android build checks for vehicle property writes.
 
-The [adaptive launcher icon](app/src/main/res/mipmap-anydpi/ic_driver_display.xml) uses one gauge for standard, round and monochrome masks. The [512 × 512 Play icon](app/src/main/ic_launcher-playstore.png) keeps the full square so Play can apply its own corners. [Mask previews](../docs/launcher-preview.png) · [Google Play icon specifications](https://developer.android.com/distribute/google-play/resources/icon-design-specifications)
+## Check sleep and wake
 
-For every Google Play upload, tag the commit used to build the bundle as `v<versionName>` and publish a matching GitHub Release. Include the Play version code and track in the notes. Mark internal testing builds as prereleases.
+On a paired Android 15 Automotive emulator, put the app in the background and watch the Pi. Use the emulator’s serial from `adb devices` in place of `emulator-5580`.
+
+1. Switch to accessory mode. Readings should continue.
+
+   ```sh
+   adb -s emulator-5580 shell cmd car_service inject-vhal-event IGNITION_STATE 3
+   ```
+
+2. Turn the center screen off for three seconds. The app should pause the connection and reconnect when the screen wakes.
+
+   ```sh
+   adb -s emulator-5580 shell cmd display power-off 0
+   sleep 3
+   adb -s emulator-5580 shell cmd display power-reset 0
+   ```
+
+3. Repeat without the delay. If the screen wakes within two seconds, the connection should stay open.
+
+## Publish the Android app
+
+1. Check the [application ID](https://developer.android.com/build/configure-app-module#set-application-id) in [app/build.gradle.kts](app/build.gradle.kts). This project uses `com.bcapps.ex30display`. Each new Play listing needs a unique ID.
+2. Configure the [Android upload key](https://developer.android.com/studio/publish/app-signing). Gradle reads `storeFile`, `storePassword`, `keyAlias` and `keyPassword` from `ex30-companion-aaos/keystore.properties`. Keep that file and the keystore private.
+3. If the release includes a Pi update, [sign the dashboard before bundling](../docs/publishing.md#sign-and-package-a-release).
+4. For each Play upload, tag the build commit as `v<versionName>` and publish a matching GitHub Release with the Play version code and track. Mark internal tests as prereleases.
+
+[Adaptive icon](app/src/main/res/mipmap-anydpi/ic_driver_display.xml) · [512 × 512 Play icon](app/src/main/ic_launcher-playstore.png) · [Mask previews](../docs/launcher-preview.png) · [Play icon specifications](https://developer.android.com/distribute/google-play/resources/icon-design-specifications)

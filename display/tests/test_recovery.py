@@ -18,6 +18,24 @@ except ModuleNotFoundError as error:
 
 @unittest.skipIf(RepairCode is None, "BlueZ tests run on Linux with python3-dbus")
 class RepairCodeTests(unittest.TestCase):
+    def test_repair_without_the_storage_service_opens_pairing_directly(self):
+        receiver = Mock()
+        with patch("bluez.GLib.timeout_add", side_effect=lambda delay, prepare: prepare()), \
+             patch.object(Path, "exists", return_value=False):
+            Receiver.request_repair(receiver)
+        receiver.open_repair.assert_called_once_with()
+        self.assertFalse(receiver.restarting)
+
+    def test_repair_with_the_storage_service_requests_a_writable_boot(self):
+        receiver = Mock()
+        with tempfile.TemporaryDirectory() as runtime, patch.dict("os.environ", RUNTIME_DIRECTORY=runtime), \
+             patch("bluez.GLib.timeout_add", side_effect=lambda delay, prepare: prepare()), \
+             patch.object(Path, "exists", return_value=True):
+            Receiver.request_repair(receiver)
+            self.assertTrue((Path(runtime) / "request-repair").is_file())
+        receiver.open_repair.assert_not_called()
+        self.assertTrue(receiver.restarting)
+
     def test_publish_before_scanning_and_pause_scan_for_each_code_reply(self):
         receiver = Mock(address="00:11:22:33:44:55", restarting=False)
         receiver.can_repair.return_value = True
@@ -73,9 +91,12 @@ class RepairCodeTests(unittest.TestCase):
 
     def test_live_display_and_other_car_cannot_take_the_pairing_window(self):
         car = "00:11:22:33:44:55"
-        receiver = SimpleNamespace(owner=car, link=object(), restarting=False, repair_window=False)
+        receiver = SimpleNamespace(owner=car, link=object(), restarting=False, repair_window=False, transfer=None)
         self.assertFalse(Receiver.can_repair(receiver))
         receiver.link = None
+        receiver.transfer = SimpleNamespace(saving=True)
+        self.assertFalse(Receiver.can_repair(receiver))
+        receiver.transfer.saving = None
         self.assertTrue(Receiver.can_repair(receiver))
         receiver.repair_window = True
         self.assertFalse(Receiver.can_repair(receiver))
