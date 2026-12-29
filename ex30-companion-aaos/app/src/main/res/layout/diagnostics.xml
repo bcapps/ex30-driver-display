@@ -1,10 +1,9 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:layout_marginTop="24dp"
+    android:layout_marginTop="8dp"
     android:gravity="center_horizontal"
-    android:orientation="horizontal"
-    android:visibility="gone">
+    android:orientation="horizontal">
 
     <GridLayout style="@style/DiagnosticGroup">
         <TextView style="@style/Metric.Heading" android:text="@string/startup" />

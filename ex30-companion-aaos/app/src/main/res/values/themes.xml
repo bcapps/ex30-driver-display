@@ -4,13 +4,13 @@
         <item name="android:windowBackground">@color/setup_surface</item>
     </style>
 
-    <style name="UpdateDialog" parent="Theme.AppCompat.DayNight.Dialog.Alert">
-        <item name="buttonBarPositiveButtonStyle">@style/InstallButton</item>
+    <style name="SetupDialog" parent="Theme.AppCompat.DayNight.Dialog.Alert">
+        <item name="buttonBarPositiveButtonStyle">@style/DialogButton</item>
         <item name="buttonBarNegativeButtonStyle">@style/SetupTextButton</item>
         <item name="android:windowBackground">@color/setup_surface</item>
     </style>
 
-    <style name="InstallButton" parent="SetupButton">
+    <style name="DialogButton" parent="SetupButton">
         <item name="android:minWidth">220dp</item>
         <item name="android:minHeight">72dp</item>
         <item name="android:layout_marginStart">24dp</item>
@@ -24,11 +24,10 @@
     </style>
 
     <style name="DiagnosticGroup">
-        <item name="android:layout_width">276dp</item>
+        <item name="android:layout_width">228dp</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_weight">1</item>
         <item name="android:columnCount">2</item>
-        <item name="android:paddingHorizontal">26dp</item>
+        <item name="android:paddingHorizontal">16dp</item>
         <item name="android:paddingTop">12dp</item>
     </style>
 
@@ -74,6 +73,14 @@
         <item name="android:textAllCaps">false</item>
         <item name="android:textColor">@color/setup_secondary</item>
         <item name="android:textSize">22sp</item>
+    </style>
+
+    <style name="DisplayAction" parent="SetupTextButton">
+        <item name="android:layout_marginHorizontal">8dp</item>
+        <item name="android:layout_marginTop">24dp</item>
+        <item name="android:background">@drawable/display_action</item>
+        <item name="android:paddingHorizontal">24dp</item>
+        <item name="android:textColor">@color/setup_accent</item>
     </style>
 
     <style name="Metric.Note">

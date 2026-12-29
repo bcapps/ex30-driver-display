@@ -14,12 +14,10 @@ import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.os.Bundle
 import android.provider.Settings
-import android.text.InputFilter
-import android.text.InputType
 import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
@@ -28,16 +26,14 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.ex30companion.DashboardUpdate.Phase
 import com.ex30companion.databinding.ActivityMainBinding
 import com.ex30companion.databinding.DisplayChoiceBinding
+import com.ex30companion.databinding.SetupPromptBinding
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
 
 /** A parked setup screen. Only an explicit selection can create a new bond. */
 @SuppressLint("MissingPermission")
@@ -56,11 +52,17 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
     private var updatePrompt: AlertDialog? = null
     private val permissions = listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
 
+    private val reconnectAccess = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (hasBluetoothAccess()) showSelected()
+    }
     private val requestAccess = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (hasBluetoothAccess() && (!repairing || canAdvertise())) {
             val selected = repairTarget
             if (selected == null) startSearch() else adapter?.getRemoteDevice(selected)?.let(::requestCode)
-        } else ui.status.setText(R.string.nearby_required)
+        } else {
+            showSearchAction()
+            ui.status.setText(R.string.nearby_required)
+        }
     }
     private val enableRadio = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (adapter?.isEnabled == true) startSearch() else ui.status.setText(R.string.bluetooth_off)
@@ -80,7 +82,7 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
                         searching = false
                         adapter?.cancelDiscovery()
                         stopService(Intent(this@MainActivity, BridgeService::class.java))
-                        ui.status.setText(R.string.approve_repair)
+                        ui.status.setText(R.string.confirm_pair)
                         repair?.pairClassic(device)
                     }
                 }
@@ -90,7 +92,7 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
                         BluetoothDevice.BOND_BONDED -> select(device)
                         BluetoothDevice.BOND_NONE -> {
                             pending = null
-                            ui.find.isEnabled = true
+                            showSearchAction()
                             ui.status.setText(R.string.pairing_cancelled)
                         }
                     }
@@ -113,17 +115,8 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
             addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
         }, ContextCompat.RECEIVER_EXPORTED)
-        showSelected()
-        if (pairAfterRestart) showPairAction()
-        ui.find.setOnClickListener {
-            if (pairAfterRestart && hasBluetoothAccess()) {
-                val radio = adapter ?: return@setOnClickListener
-                // Wait for the selected Pi to be back in Classic pairing mode after its restart.
-                searching = radio.isDiscovering || radio.startDiscovery()
-                ui.find.isEnabled = !searching
-                ui.status.setText(if (searching) R.string.repair_connecting else R.string.repair_pair_failed)
-            } else begin(false)
-        }
+        if (resources.configuration.screenWidthDp < 560) ui.displayActions.orientation = LinearLayout.VERTICAL
+        if (pairAfterRestart) showPairAction() else showSelected()
         ui.repair.setOnClickListener { begin(true) }
         ui.switchDisplay.setOnClickListener { begin(false) }
         ui.signals.setOnClickListener { startActivity(Intent(this, VehicleSignalsActivity::class.java)) }
@@ -131,14 +124,12 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
 
     private fun begin(recover: Boolean) {
         statusJob?.cancel()
-        showUpdate(null)
-        ui.diagnostics.root.isVisible = false
         ui.status.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
         repair?.close()
         repairing = recover
         pairAfterRestart = false
         repairTarget = null
-        ui.find.setText(R.string.find_display)
+        showSearchAction()
         val access = permissions.toMutableList()
         if (recover) access.add(Manifest.permission.BLUETOOTH_ADVERTISE)
         if (!recover || BridgeSettings.address(this) == null) {
@@ -185,27 +176,27 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         if (repairing) {
             searching = false
             if (radio.isDiscovering) radio.cancelDiscovery()
-            ui.find.isEnabled = true
             if (!packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE) ||
                 radio.bluetoothLeAdvertiser == null) return failed(R.string.no_ble)
             val saved = BridgeSettings.address(this)
             val old = radio.bondedDevices.firstOrNull { it.address == (repairTarget ?: saved) }
             if (old != null) return forgetFirst(old)
             ui.status.setText(R.string.repair_search)
+            ui.primary.isEnabled = false
             repair?.search()
             return
         }
         radio.bondedDevices.forEach(::listDevice)
         searching = radio.isDiscovering || radio.startDiscovery()
         if (searching) {
-            ui.find.isEnabled = false
+            ui.primary.isEnabled = false
             ui.status.setText(R.string.searching)
         } else finishDiscovery(R.string.search_failed)
     }
 
     private fun finishDiscovery(emptyMessage: Int = R.string.none_found) {
         searching = false
-        ui.find.isEnabled = true
+        ui.primary.isEnabled = true
         if (pairAfterRestart) return ui.status.setText(R.string.repair_pair_failed)
         // After a reinstall the Pi can be the only device that remembers the pairing.
         val lookForRecovery = BridgeSettings.address(this) == null &&
@@ -235,6 +226,8 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         }
         choice.text = name
         choice.setOnClickListener { action() }
+        ui.primary.isVisible = false
+        ui.switchDisplay.isVisible = true
         ui.status.setText(R.string.select_display)
     }
 
@@ -266,6 +259,7 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
     }
 
     override fun scanFinished() {
+        ui.primary.isEnabled = true
         ui.status.setText(when {
             listed.isNotEmpty() -> R.string.select_display
             repairing -> R.string.no_repair_display
@@ -273,12 +267,17 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         })
     }
 
+    private fun promptView(message: CharSequence) = SetupPromptBinding.inflate(layoutInflater).apply {
+        instructions.text = message
+    }
+
     private fun forgetFirst(device: BluetoothDevice) {
         repair?.close()
         repairTarget = device.address
         val message = getString(R.string.forget_first, device.name ?: BridgeSettings.DISPLAY_NAME)
         ui.status.text = message
-        dialog = AlertDialog.Builder(this).setTitle(R.string.repair_display).setMessage(message)
+        dialog = AlertDialog.Builder(this, R.style.SetupDialog)
+            .setView(promptView(message).root)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.bluetooth_settings) { _, _ ->
                 try {
@@ -290,14 +289,11 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
     }
 
     override fun prompt(retry: Boolean) {
-        val field = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
-            filters = arrayOf(InputFilter.LengthFilter(6))
-            isSingleLine = true
-            hint = getString(R.string.six_digits)
-        }
-        val prompt = AlertDialog.Builder(this).setTitle(R.string.repair_code)
-            .setMessage(if (retry) R.string.wrong_code else R.string.enter_code).setView(field)
+        val content = promptView(getString(if (retry) R.string.wrong_code else R.string.enter_code))
+        val field = content.code
+        field.isVisible = true
+        val prompt = AlertDialog.Builder(this, R.style.SetupDialog)
+            .setView(content.root)
             .setNegativeButton(android.R.string.cancel) { _, _ -> failed(R.string.repair_cancelled) }
             .setPositiveButton(R.string.repair_display, null)
             .setOnCancelListener { failed(R.string.repair_cancelled) }.show()
@@ -306,7 +302,7 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
             val digits = field.text.toString()
             if (digits.length == 6 && digits.all { it in '0'..'9' }) {
                 prompt.dismiss()
-                ui.status.setText(R.string.repair_connecting)
+                ui.status.setText(R.string.connecting)
                 repair?.submit(digits)
             } else field.error = getString(R.string.six_digits)
         }
@@ -319,9 +315,17 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
 
     private fun showPairAction() {
         ui.status.setText(R.string.repair_accepted)
-        ui.find.setText(R.string.pair_display)
-        ui.find.isEnabled = true
+        ui.switchDisplay.isVisible = false
+        ui.repair.setText(R.string.start_over)
         ui.repair.isVisible = true
+        showPrimary(R.string.pair_display) {
+            if (!hasBluetoothAccess()) return@showPrimary begin(false)
+            val radio = adapter ?: return@showPrimary
+            // Wait for the selected Pi to be back in Classic pairing mode after its restart.
+            searching = radio.isDiscovering || radio.startDiscovery()
+            ui.primary.isEnabled = !searching
+            ui.status.setText(if (searching) R.string.connecting else R.string.repair_pair_failed)
+        }
     }
 
     override fun paired(device: BluetoothDevice) = select(device)
@@ -329,8 +333,9 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
     override fun failed(message: Int) {
         repair?.close()
         dialog?.dismiss()
-        if (repairing) ui.status.setText(message) else scanFinished()
-        ui.find.isEnabled = true
+        if (!repairing) return scanFinished()
+        if (pairAfterRestart) ui.primary.isEnabled = true else showSearchAction()
+        ui.status.setText(message)
     }
 
     private fun pair(device: BluetoothDevice) {
@@ -343,11 +348,11 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
             return
         }
         pending = device.address
-        ui.find.isEnabled = false
+        ui.switchDisplay.isVisible = false
         ui.status.setText(R.string.confirm_pair)
         if (device.bondState != BluetoothDevice.BOND_BONDING && !device.createBond()) {
             pending = null
-            ui.find.isEnabled = true
+            showSearchAction()
             ui.status.setText(R.string.pairing_cancelled)
         }
     }
@@ -357,119 +362,121 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         repairing = false
         pairAfterRestart = false
         repairTarget = null
-        ui.find.setText(R.string.find_display)
         BridgeSettings.select(this, device.address)
         BridgeService.start(this)
         ui.devices.removeAllViews()
         showSelected()
     }
 
+    private fun showPrimary(@StringRes label: Int, action: () -> Unit) = with(ui.primary) {
+        setText(label)
+        isEnabled = true
+        isVisible = true
+        setOnClickListener { action() }
+    }
+
+    private fun showSearchAction() {
+        ui.updateStatus.isVisible = false
+        ui.switchDisplay.isVisible = repairing
+        ui.repair.setText(R.string.repair_display)
+        ui.repair.isVisible = !repairing && BridgeSettings.address(this) != null
+        showPrimary(if (repairing) R.string.repair_display else R.string.find_display) { begin(repairing) }
+    }
+
     private fun showSelected() {
-        ui.find.isEnabled = true
         val address = BridgeSettings.address(this)
-        ui.repair.isVisible = address != null
-        if (address == null || !hasBluetoothAccess() || repairing || pending != null) {
-            ui.status.setText(R.string.setup_hint)
+        if (address == null || repairing || pending != null) {
+            showSearchAction()
+            ui.status.setText(if (pending != null) R.string.confirm_pair else R.string.setup_hint)
             return
         }
+        if (!hasBluetoothAccess()) {
+            ui.status.setText(R.string.nearby_required)
+            showPrimary(R.string.allow_nearby) { reconnectAccess.launch(permissions.toTypedArray()) }
+            return
+        }
+        ui.repair.setText(R.string.repair_display)
         val name = adapter?.bondedDevices?.firstOrNull { it.address == address }?.name ?: BridgeSettings.DISPLAY_NAME
-        ui.diagnostics.root.isVisible = true
-        if (resources.configuration.screenWidthDp < 760) ui.diagnostics.root.orientation = LinearLayout.VERTICAL
         statusJob?.cancel()
         statusJob = lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                launch {
-                    BridgeClient.connection.map { (it as? DisplayLink.Connected)?.update }
-                        .distinctUntilChanged().collectLatest { update ->
-                            if (update == null) return@collectLatest showUpdate(null)
-                            try {
-                                update.status.collect { showUpdate(update) }
-                            } finally {
-                                update.leaveSetup()
-                                updatePrompt?.dismiss()
-                            }
-                        }
-                }
-                BridgeClient.connection.collectLatest { link ->
-                    showLink(name, link)
-                    while (isActive) {
-                        showUptime()
-                        if (link == DisplayLink.Paused) break
-                        delay(1000)
-                    }
-                }
+                // A first speed reading on the same connection must not interrupt a transfer.
+                BridgeClient.connection.distinctUntilChangedBy { (it as? DisplayLink.Connected)?.update ?: it }
+                    .collectLatest { showLink(name, it) }
             }
         }
     }
 
-    private fun showUpdate(update: DashboardUpdate?) {
-        val status = update?.status?.value
-        val actionable = status?.actionable == true
-        val busy = status?.busy == true
-        ui.find.isVisible = update == null
-        ui.switchDisplay.isVisible = update != null && !busy
-        ui.repair.isVisible = !busy && (update != null || BridgeSettings.address(this) != null)
-        ui.update.isVisible = actionable
-        if (!actionable) updatePrompt?.dismiss()
-        ui.updateStatus.text = when (status?.phase) {
-            DashboardUpdate.Phase.Unavailable -> getString(R.string.update_unavailable)
-            DashboardUpdate.Phase.ParkRequired -> getString(R.string.update_park)
-            DashboardUpdate.Phase.Sending -> getString(R.string.update_sending, status.percent)
-            DashboardUpdate.Phase.Checking -> getString(R.string.update_checking)
-            DashboardUpdate.Phase.Saving -> getString(R.string.update_saving)
-            DashboardUpdate.Phase.Confirming -> getString(R.string.update_confirming)
-            DashboardUpdate.Phase.Saved -> getString(R.string.update_saved)
-            DashboardUpdate.Phase.Current -> getString(R.string.update_current)
-            DashboardUpdate.Phase.StartFailed -> getString(R.string.update_start_failed)
-            DashboardUpdate.Phase.Failed -> getString(R.string.update_failed)
-            else -> null
-        }
-        ui.updateStatus.isVisible = ui.updateStatus.text.isNotEmpty()
-        if (actionable && update != null) {
-            ui.update.setText(if (status.phase == DashboardUpdate.Phase.Failed) R.string.update_retry else R.string.update_display)
-            ui.update.setOnClickListener {
-                updatePrompt = AlertDialog.Builder(this, R.style.UpdateDialog)
-                    .setView(R.layout.update_prompt)
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.update_install) { _, _ -> update.confirm() }
-                    .show()
-            }
-        }
-    }
-
-    private fun showLink(name: String, link: DisplayLink) = with(ui.diagnostics) {
+    private suspend fun showLink(name: String, link: DisplayLink) {
         val connected = link as? DisplayLink.Connected
         val dot = if (connected == null) 0 else R.drawable.connected_dot
         ui.status.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, 0, 0, 0)
         ui.status.text = if (connected == null) getString(link.label) else getString(R.string.connected_display, name)
-        bluetooth.text = connected?.let { connectionTime(it.bluetoothMs) } ?: "–"
-        speed.text = when {
-            connected == null -> "–"
-            connected.firstSpeedMs == null -> getString(R.string.waiting_for_speed)
-            else -> connectionTime(connected.firstSpeedMs)
-        }
-        val lastPause = BridgeService.runtime.lastPause
-        pause.isVisible = lastPause != null
-        if (lastPause != null) {
-            pauseDuration.text = duration(lastPause.elapsedMs)
-            awake.text = duration(lastPause.awakeMs)
-            pauseCpu.text = seconds(lastPause.cpuMs)
+        val update = connected?.update ?: return showActions(link)
+        try {
+            update.status.collect { showActions(link) }
+        } finally {
+            update.leaveSetup()
+            updatePrompt?.dismiss()
         }
     }
 
-    private fun showUptime() = with(ui.diagnostics) {
-        val now = AppTime.now()
-        total.text = duration(now.elapsedMs)
-        active.text = duration(BridgeService.runtime.activeMs(now))
-        cpu.text = seconds(now.cpuMs)
+    private fun showActions(link: DisplayLink) = with(ui) {
+        val update = (link as? DisplayLink.Connected)?.update
+        val status = update?.status?.value
+        val busy = status?.busy == true
+        signals.isVisible = !busy
+        switchDisplay.isVisible = !busy
+        repair.isVisible = !busy && link != DisplayLink.Unpaired
+        progress.isVisible = busy
+        if (busy) showProgress(status)
+        updateStatus.text = when (status?.phase) {
+            Phase.Probing -> getString(R.string.update_probing)
+            Phase.Unavailable -> getString(R.string.update_unavailable)
+            Phase.ParkRequired -> getString(R.string.update_park)
+            Phase.Saved -> getString(R.string.update_saved)
+            Phase.Current -> getString(R.string.update_current)
+            Phase.StartFailed -> getString(R.string.update_start_failed)
+            Phase.Failed -> getString(R.string.update_failed)
+            else -> null
+        }
+        updateStatus.isVisible = updateStatus.text.isNotEmpty()
+        if (status?.actionable != true) updatePrompt?.dismiss()
+        when {
+            link == DisplayLink.Unpaired -> showPrimary(R.string.repair_display) { begin(true) }
+            link == DisplayLink.RadioOff -> showPrimary(R.string.enable_bluetooth) {
+                startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+            }
+            status?.actionable == true -> {
+                val title = if (status.phase == Phase.Failed) R.string.update_retry else R.string.update_display
+                showPrimary(title) { confirmUpdate(update) }
+            }
+            else -> primary.isVisible = false
+        }
     }
 
-    private fun connectionTime(ms: Long) = if (ms < 1000) getString(R.string.milliseconds, ms) else seconds(ms)
+    private fun confirmUpdate(update: DashboardUpdate) {
+        updatePrompt = AlertDialog.Builder(this, R.style.SetupDialog)
+            .setView(promptView(getString(R.string.update_confirm)).root)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.update_install) { _, _ -> update.confirm() }
+            .show()
+    }
 
-    private fun seconds(ms: Long) = getString(R.string.seconds, ms / 1000.0)
-
-    private fun duration(ms: Long) = ms.milliseconds.toComponents { hours, minutes, seconds, _ ->
-        "%d:%02d:%02d".format(hours, minutes, seconds)
+    private fun showProgress(status: DashboardUpdate.Status) = with(ui) {
+        phase.setText(when (status.phase) {
+            Phase.Sending -> R.string.update_sending
+            Phase.Checking -> R.string.update_checking
+            Phase.Saving -> R.string.update_saving
+            else -> R.string.update_confirming
+        })
+        val sending = status.phase == Phase.Sending
+        transfer.isIndeterminate = !sending
+        percent.isVisible = sending
+        if (sending) {
+            transfer.progress = status.percent
+            percent.text = getString(R.string.update_percent, status.percent)
+        }
     }
 
     override fun onDestroy() {

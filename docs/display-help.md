@@ -4,16 +4,18 @@
 
 ## Checking the display
 
-Check the app in Park. The green dot means the car sent a reading. Look at the Pi to confirm it arrived.
+Check the app in Park ([day](setup-day.png) · [night](setup-night.png)). The green dot means the car sent a reading. Look at the driver display to confirm it arrived. Use **Find another display** to switch displays or **Re-pair display** to restore a lost pairing.
 
 | What you see | What to do |
 | --- | --- |
 | **Restart display to pair** on the Pi | Run `sudo systemctl restart ex30-display` on the Pi. Tap **Find display** in the car within three minutes. |
 | **Waiting for car** on the Pi | Open the car app and check Bluetooth. This message appears after six seconds without readings. |
-| **Waiting for display** in the car | Check Pi power. The app retries automatically. If the car has lost its pairing, [re-pair](#re-pair-from-the-car). |
-| **Display asleep** | Wake the center screen. The app pauses when the screen sleeps, even during charging. |
+| **Waiting for your driver display to reconnect…** | Check Pi power. The app retries automatically. |
+| **Your driver display is no longer paired with this car.** | [Re-pair the display](#re-pair-from-the-car). |
+| **Driver display asleep** | Wake the center screen. The app pauses when the screen sleeps, even during charging. |
 | A dash for speed | Check vehicle speed permission in the car. The dash appears when speed data is unavailable. |
-| No **Update driver display** button | Wait for a connection in Park at zero speed. The app needs a newer [signed dashboard](publishing.md) to offer an update. |
+| No **Update driver display** button | Wait for a connection in Park at zero speed. The car app offers an update only if it includes a newer [signed version](publishing.md). |
+| **Update saved** | The update takes effect the next time the driver display powers on. |
 
 If the Pi stays blank, run these commands over SSH. Look for an active service, **Bluetooth display connection accepted** and **Live dashboard drawn**.
 
@@ -63,7 +65,7 @@ The panel sleeps immediately after a parked disconnect. During a driving disconn
 
 ## Connection and uptime
 
-Open the app in Park and check the footer.
+Open the app in Park and tap [Vehicle stats](vehicle-stats.png). **Last pause** appears after the app resumes from a pause.
 
 | Counter | What it measures |
 | --- | --- |

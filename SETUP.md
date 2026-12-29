@@ -44,8 +44,10 @@ Wait for **active**. If you see **activating** or **inactive**, wait a few secon
 
 Once you see **active**, run `sudo reboot`. The terminal will disconnect. When the Pi starts, the readings should return automatically.
 
-## Update the dashboard
+## Update the driver display
 
-When a car app release includes a new dashboard, open the app in Park and tap **Update driver display** → **Install update**. Keep the app open and the Pi powered until **Update saved** appears. The dashboard starts at the next power-on. The transfer uses Bluetooth and needs no Wi-Fi.
+Open the car app in Park and wait for the driver display to connect. If the app includes a newer version, tap **Update driver display** → **Install update**. The transfer uses Bluetooth and needs no Wi-Fi.
+
+Stay in Park with the setup screen open and the driver display powered on. The percentage tracks the transfer. Keep waiting while the display checks and saves the update. Once you see **Update saved**, the update takes effect the next time the driver display powers on.
 
 [Display help and pairing](docs/display-help.md) · [Build and test](docs/development.md) · [Publish a dashboard](docs/publishing.md)

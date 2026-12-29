@@ -20,10 +20,13 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.ex30companion.databinding.ActivityVehicleSignalsBinding
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Parked only. A snapshot also works before a Pi has been paired. */
 class VehicleSignalsActivity : AppCompatActivity() {
@@ -36,14 +39,57 @@ class VehicleSignalsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ui = ActivityVehicleSignalsBinding.inflate(layoutInflater)
         setContentView(ui.root)
-        if (resources.configuration.screenWidthDp >= 920) ui.content.orientation = LinearLayout.HORIZONTAL
+        val width = resources.configuration.screenWidthDp
+        if (width >= 1160) ui.content.orientation = LinearLayout.HORIZONTAL
+        if (width < 760) ui.diagnostics.root.orientation = LinearLayout.VERTICAL
         ui.done.setOnClickListener { finish() }
         ui.allow.setOnClickListener { requestAccess.launch(PERMISSION_CAR_DRIVING_STATE_3P) }
         ui.code.doOnLayout {
             lifecycleScope.launch {
-                repeatOnLifecycle(Lifecycle.State.RESUMED) { showReport() }
+                repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    launch { showReport() }
+                    BridgeClient.connection.collectLatest { link ->
+                        showTimings(link as? DisplayLink.Connected)
+                        while (isActive) {
+                            showUptime()
+                            if (link == DisplayLink.Paused) break
+                            delay(1000)
+                        }
+                    }
+                }
             }
         }
+    }
+
+    private fun showTimings(connected: DisplayLink.Connected?) = with(ui.diagnostics) {
+        bluetooth.text = connected?.let { connectionTime(it.bluetoothMs) } ?: "–"
+        speed.text = when {
+            connected == null -> "–"
+            connected.firstSpeedMs == null -> getString(R.string.waiting_for_speed)
+            else -> connectionTime(connected.firstSpeedMs)
+        }
+        val lastPause = BridgeService.runtime.lastPause
+        pause.isVisible = lastPause != null
+        if (lastPause != null) {
+            pauseDuration.text = duration(lastPause.elapsedMs)
+            awake.text = duration(lastPause.awakeMs)
+            pauseCpu.text = seconds(lastPause.cpuMs)
+        }
+    }
+
+    private fun showUptime() = with(ui.diagnostics) {
+        val now = AppTime.now()
+        total.text = duration(now.elapsedMs)
+        active.text = duration(BridgeService.runtime.activeMs(now))
+        cpu.text = seconds(now.cpuMs)
+    }
+
+    private fun connectionTime(ms: Long) = if (ms < 1000) getString(R.string.milliseconds, ms) else seconds(ms)
+
+    private fun seconds(ms: Long) = getString(R.string.seconds, ms / 1000.0)
+
+    private fun duration(ms: Long) = ms.milliseconds.toComponents { hours, minutes, seconds, _ ->
+        "%d:%02d:%02d".format(hours, minutes, seconds)
     }
 
     private fun drivingAccess(): DrivingAccess {

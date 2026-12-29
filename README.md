@@ -9,7 +9,7 @@ A small instrument panel for the Volvo EX30. A read-only Android Automotive app 
 ## Connect the display
 
 1. [Install the car app](SETUP.md#install-the-car-app) on the EX30’s center screen.
-2. [Set up the Pi](SETUP.md#set-up-the-pi) with an HDMI screen and Raspberry Pi OS Lite. The installer includes wireless dashboard updates.
+2. [Set up the Pi](SETUP.md#set-up-the-pi) with an HDMI screen and Raspberry Pi OS Lite. The installer includes wireless driver display updates.
 3. [Pair in Park](SETUP.md#pair-in-park), wait for SD card protection to finish and [restart the Pi](SETUP.md#finish-setup). Check that live readings return.
 
 The app reconnects when the center screen wakes. It closes the connection and stops reading the car when the screen turns off. If the car forgets the pairing, use [Re-pair display](docs/display-help.md#re-pair-from-the-car). The Pi shows a one-time code and uses Bluetooth LE for this recovery step.
@@ -35,8 +35,8 @@ Use the car’s own instruments for warnings and current speed. This panel can b
 
 - **Dark screen** — A parked disconnect puts the panel to sleep. The Pi keeps listening while powered and wakes on the next snapshot. [Startup and connection checks](docs/display-help.md#checking-the-display)
 - **Missing reading** — Check the app’s vehicle permissions. Speed and power tolerate a five-second gap independently. Longer gaps leave a dash for speed or hide power without interrupting the other instruments.
-- **Power use while parked** — The [setup footer](docs/setup-night.png) shows connection timing, uptime and activity during the last pause. The Pi draws power separately. [How to read the counters](docs/display-help.md#connection-and-uptime)
-- **Dashboard updates** — In Park, tap **Update driver display** when available. The [signed dashboard](SETUP.md#update-the-dashboard) transfers over Bluetooth and starts at the next power-on.
+- **Power use while parked** — Open [Vehicle stats](docs/vehicle-stats.png) for connection timing, uptime and activity during the last pause. The Pi draws power separately. [How to read the counters](docs/display-help.md#connection-and-uptime)
+- **Driver display updates** — In Park, tap **Update driver display** when available. The [signed update](SETUP.md#update-the-driver-display) transfers over Bluetooth and takes effect the next time the display powers on.
 
 ## Development
 

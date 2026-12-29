@@ -1,0 +1,28 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="28dp">
+
+    <TextView
+        android:id="@+id/instructions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="VolvoNovum-Regular"
+        android:lineSpacingExtra="4dp"
+        android:textColor="@color/setup_title"
+        android:textSize="24sp" />
+
+    <EditText
+        android:id="@+id/code"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:hint="@string/six_digits"
+        android:importantForAutofill="no"
+        android:inputType="number"
+        android:maxLength="6"
+        android:minHeight="64dp"
+        android:textSize="24sp"
+        android:visibility="gone" />
+</LinearLayout>

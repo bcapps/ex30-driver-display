@@ -21,7 +21,7 @@ Look for **Dashboard 3 signed** and **BUILD SUCCESSFUL**. Both outputs are under
 | `app/src/main/assets/dashboard.ex30` | Signed dashboard. Android embeds it whenever it’s present. Git ignores it, so sign on the build machine. |
 | `app/build/outputs/bundle/release/app-release.aab` | Android bundle for Google Play. |
 
-To test delivery, [install the update in Park](../SETUP.md#update-the-dashboard) and check for **Dashboard up to date** after the Pi restarts.
+To test delivery, [install the update in Park](../SETUP.md#update-the-driver-display). After the Pi restarts, check that the app says **Your driver display is up to date.**
 
 ## Prepare a signing computer
 
