@@ -1,0 +1,13 @@
+[Unit]
+Description=Signed EX30 dashboard slots
+Before=ex30-display.service
+JobTimeoutSec=5s
+
+[Mount]
+What=/dev/disk/by-uuid/@UUID@
+Where=/mnt/ex30
+Type=ext4
+Options=ro,noatime,nodev,nosuid,noexec,errors=remount-ro
+
+[Install]
+WantedBy=ex30-display.service

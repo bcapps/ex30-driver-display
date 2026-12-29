@@ -7,14 +7,26 @@ from pathlib import Path
 from types import ModuleType
 
 import bundle
+import slots
 from bundle import APP, HEADER, LIMIT, MODULES, SIGNATURE, verify
 
 active = saved = 0
 available = start_failed = False
+outcome = None
 
 
 def pending(build):
     return Path(os.environ["RUNTIME_DIRECTORY"]) / f"pending-{build}"
+
+
+def attempt(build):
+    return Path(os.environ["RUNTIME_DIRECTORY"]) / f"dashboard-{build}"
+
+
+def stopped():
+    # A normal exit (e.g. BlueZ restarting) isn't a failed dashboard.
+    if active:
+        attempt(active).unlink(missing_ok=True)
 
 
 def load(data):
@@ -33,40 +45,45 @@ def load(data):
 
 
 def activate():
-    global active, saved, available, start_failed
+    global active, saved, available, start_failed, outcome
     active = saved = 0
     available = start_failed = False
-    if not bundle.KEY.is_file():
+    outcome = None
+    if not bundle.KEY.is_file() or not slots.DEVICE.is_symlink():
         return
     try:
-        from protect_storage import boot_partition
-
-        # The packed HDMI launcher can start before systemd mounts the FAT volume.
+        # The early HDMI launcher can start before the data mount.
         deadline = time.monotonic() + 3
-        while True:
-            path = boot_partition() / bundle.UPDATE
-            if path.parent.is_dir():
-                break
+        while not slots.mounted():
             if time.monotonic() >= deadline:
                 return
             time.sleep(0.05)
-        saved, data = bundle.read_dashboard(path)
-        available = True
-        if not saved or pending(saved).exists():
+        choices = slots.read()
+        if not choices:
             return
-        # Limit a crashing dashboard to one launch per boot.
-        marker = Path(os.environ["RUNTIME_DIRECTORY"]) / f"dashboard-{saved}"
-        if marker.exists():
-            start_failed = True
+        saved = choices[0].build
+        available = len(choices) == 2
+        for slot in choices:
+            if not slot.build or pending(slot.build).exists():
+                continue
+            marker = attempt(slot.build)
+            if slot.status == "failed" or marker.exists():
+                if slot.build == saved:
+                    start_failed = True
+                    if slot.status != "failed":
+                        outcome = slot.result("failed")
+                continue
+            marker.touch()
+            try:
+                load(slot.data)
+            except Exception as error:
+                print("Dashboard failed to load:", error, flush=True)
+                # Retry the other slot in a clean interpreter after a partial import.
+                os.execv(sys.executable, [sys.executable, "-B", *sys.argv])
+            active = slot.build
+            if slot.status == "new" and active == saved:
+                outcome = slot.result("good")
             return
-        marker.touch()
-        try:
-            load(data)
-            active = saved
-        except Exception as error:
-            print("Dashboard failed to load:", error, flush=True)
-            # A failed import can leave partial modules in sys.modules.
-            os.execv(sys.executable, [sys.executable, "-B", *sys.argv])
     except Exception as error:
         print("Dashboard unavailable:", error, flush=True)
 

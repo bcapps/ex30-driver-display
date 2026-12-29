@@ -4,7 +4,6 @@
     <color name="setup_title">#141414</color>
     <color name="setup_secondary">#5C5C5C</color>
     <color name="setup_accent">#385A91</color>
-    <color name="setup_badge">#D7E2F5</color>
     <color name="setup_outline">#999FA8</color>
     <color name="setup_connected">#208A44</color>
     <color name="setup_button_pressed">#44649B</color>

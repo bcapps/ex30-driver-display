@@ -181,7 +181,8 @@ class BridgeClient(private val context: Context, private val adapter: BluetoothA
                 if (line.length < 256) {
                     val reply = JSONObject(line.toString())
                     update.reply(reply.optString("update"), reply.optInt("active", -1),
-                        reply.optInt("saved", -1), reply.optInt("offset", -1), reply.optString("digest"))
+                        reply.optInt("saved", -1), reply.optInt("offset", -1), reply.optString("digest"),
+                        SystemClock.elapsedRealtime())
                 }
             } catch (_: JSONException) {
                 // A malformed reply cannot advance an update or interrupt telemetry.

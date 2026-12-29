@@ -16,25 +16,49 @@ WORKER = ThreadPoolExecutor(max_workers=1)
 
 
 def check(data):
+    # Until a launch result is durable, the writer could pick the running fallback.
+    if dashboard_loader.outcome is not None:
+        raise ValueError("Dashboard startup has not been recorded")
     verify(data)
     subprocess.run([sys.executable, "-EsB", APP / "dashboard_loader.py"],
                    input=data, check=True, timeout=8)
     return hashlib.sha256(data).hexdigest()
 
 
-def save(data):
-    build, _ = header(data)
+def write(data):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as writer:
         writer.settimeout(30)
         writer.connect(str(SOCKET))
-        # A service restart mid-drive must never start a just-delivered dashboard.
-        dashboard_loader.pending(build).touch()
         writer.sendall(data)
         writer.shutdown(socket.SHUT_WR)
         with writer.makefile("rb") as reply:
             if reply.readline(16) != b"saved\n":
                 raise OSError("SD writer did not confirm the update")
+
+
+def save(data):
+    build, _ = header(data)
+    # A service restart mid-drive must never start a just-delivered dashboard.
+    dashboard_loader.pending(build).touch()
+    write(data)
     return build
+
+
+def presented():
+    # Confirm a trial only after a live frame, never on import or a waiting screen.
+    if dashboard_loader.outcome is not None:
+        WORKER.submit(record)
+
+
+def record():
+    # Serialized with check and save. A failed write can retry on reconnect.
+    if dashboard_loader.outcome is None:
+        return
+    try:
+        write(dashboard_loader.outcome)
+        dashboard_loader.outcome = None
+    except OSError as error:
+        print("Could not record dashboard result:", error, flush=True)
 
 
 class Transfer:
@@ -51,7 +75,8 @@ class Transfer:
 
     def cancel(self):
         self.data = bytearray()
-        if self.checking and (self.checking.cancel() or self.checking.done()):
+        if self.checking:
+            self.checking.cancel()
             self.checking = None
         self.digest = None
         self.deadline = 0
@@ -63,7 +88,7 @@ class Transfer:
 
     def frame(self, fields):
         action = fields.get("update")
-        if action == "check":
+        if action == "slots":
             self.reset()
             self.attached = SOCKET.exists()
             if self.attached and not self.saving:
@@ -123,8 +148,6 @@ class Transfer:
                 self.reject()
             elif self.checking and self.checking.done():
                 result, self.checking = self.checking, None
-                if not self.data:
-                    return
                 self.digest = result.result()
                 self.deadline = time.monotonic() + 5
                 self.reply("ready", digest=self.digest)

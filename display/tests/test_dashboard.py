@@ -14,6 +14,21 @@ except ModuleNotFoundError as error:
 
 @unittest.skipIf(dashboard is None, "The Pi frontend uses Linux D-Bus and GLib")
 class FrameTests(unittest.TestCase):
+    @patch("dashboard.GLib")
+    @patch("dashboard.presented")
+    def test_only_a_successfully_presented_live_frame_can_confirm_a_trial(self, presented, glib):
+        stream = dashboard.Stream()
+        with patch.object(dashboard, "Stream", return_value=stream), patch.object(dashboard, "draw", return_value=False):
+            paint = dashboard.frame_painter(Mock(), Mock())
+            ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 96, 24))
+            paint(ctx, 96, 24, Mock())
+            stream.feed(b'{"speed_unit":"mph","distance_unit":"mi","gear_selected":"P"}\n')
+            with self.assertRaises(OSError):
+                paint(ctx, 96, 24, Mock(side_effect=OSError("display disconnected")))
+            presented.assert_not_called()
+            paint(ctx, 96, 24, Mock())
+            presented.assert_called_once()
+
     def test_panel_rotation_sets_logical_size_and_maps_the_corners(self):
         cases = (
             ("0", (400, 1280), (0, 0), (400, 1280)),

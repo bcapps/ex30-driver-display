@@ -114,6 +114,7 @@ def main():
     loop.run()
     if failure:
         raise failure
+    dashboard_loader.stopped()
 
 
 if __name__ == "__main__":

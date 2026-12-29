@@ -32,11 +32,17 @@ An optional `update` field carries one command on a normal snapshot. The Pi repl
 
 | Android `update` | Pi `update` and fields |
 | --- | --- |
-| `check` on each connection | `info` with integer `active` and `saved` builds. Zero means built-in. `start_failed` carries the same fields after a failed launch. |
+| `slots` on connection and before each retry | `info` with integer `active` and `saved` builds. Zero means built-in. `start_failed` carries the same fields after a failed launch. |
 | `part` with byte `offset` and base64 `data` of up to 1536 decoded bytes | `next` with the expected byte `offset`, or `ready` with the lowercase SHA-256 `digest` of the verified, test-rendered package. |
 | `save` with the matching `digest` | `info` after read-back. Android rechecks the version if the receipt is lost. |
 | `cancel` | Discard pending bytes. An authorized write finishes independently. |
 
-The sender waits for each acknowledgement while live readings continue. It requires confirmation in setup, Park and zero raw and displayed speeds measured within two seconds. The Pi checks every intervening snapshot for `gear_selected` equal to `P` and numeric `speed_display_aaos` equal to zero. A rejection returns `rejected`. A disconnect discards unfinished transfers. The final save must arrive within five seconds of `ready`.
+The Bluetooth service automatically sends a bundled build higher than `saved`. It waits for each acknowledgement while live readings continue. Every part and the final save require Park and zero raw and displayed speeds measured within the last two seconds. Losing any of those conditions cancels the transfer. The next eligible snapshot starts over at byte zero.
 
-The signed package is at most 65,536 bytes. Its 12-byte header contains ASCII `EXD1`, build 1–2,147,483,647 and total length including signature. Both numbers are unsigned big-endian 32-bit integers. The UTF-8 JSON body maps exactly `stream`, `cluster` and `dashboard` to source text. A 64-byte Ed25519 signature covers the header and body. The build number must exceed the saved build number. The Pi checks the signature, flushes a temporary file, replaces `dashboard.ex30` and verifies the result with the boot partition read-only. The dashboard starts at the next boot.
+After a rejection or timeout, Android waits five seconds and retries once per connection. Each subsequent **Try again** tap requests one more attempt. Every retry checks the slots first. Leaving Park does not count as a failure.
+
+The Pi checks every intervening snapshot for `gear_selected` equal to `P` and numeric `speed_display_aaos` equal to zero. A rejection returns `rejected`. The matching save must arrive within five seconds of `ready`. A disconnect discards uncommitted bytes. After authorization, the Pi finishes the write even if the car moves or disconnects. A reconnect queries the slots again.
+
+The signed package is at most 65,536 bytes. Its 12-byte header contains ASCII `EXD1`, build 1–2,147,483,647 and total length including signature. Both numbers are unsigned big-endian 32-bit integers. The UTF-8 JSON body maps exactly `stream`, `cluster` and `dashboard` to source text. A 64-byte Ed25519 signature covers the header and body.
+
+The privileged writer rechecks the signature and build number, flushes a temporary file, replaces the spare [dashboard slot](../../docs/dashboard-storage.md), syncs the directory and verifies the bytes after restoring read-only protection. A new build can start only on the next boot. A failed build still counts toward `saved` so the app won’t keep sending it.

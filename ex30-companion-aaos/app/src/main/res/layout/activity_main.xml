@@ -58,19 +58,6 @@
                 android:layout_marginTop="0dp"
                 android:accessibilityLiveRegion="polite"
                 android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/updateBadge"
-                style="@style/Metric.Note"
-                android:layout_marginStart="12dp"
-                android:layout_marginTop="0dp"
-                android:accessibilityLiveRegion="polite"
-                android:background="@drawable/update_badge"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="8dp"
-                android:text="@string/update_available"
-                android:textColor="@color/setup_accent"
-                android:visibility="gone" />
         </LinearLayout>
 
         <Space style="@style/SetupSpace" />
@@ -140,13 +127,6 @@
                 android:indeterminateTint="@color/setup_accent"
                 android:progressBackgroundTint="@color/setup_outline"
                 android:progressTint="@color/setup_accent" />
-
-            <TextView
-                style="@style/Metric.Note"
-                android:layout_width="match_parent"
-                android:layout_marginTop="12dp"
-                android:breakStrategy="balanced"
-                android:text="@string/update_instructions" />
         </LinearLayout>
 
         <Button

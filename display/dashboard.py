@@ -1,6 +1,7 @@
 """Paint the same instruments and run the same Bluetooth session on either display backend."""
 import math
 import os
+import signal
 import time
 import traceback
 
@@ -11,6 +12,7 @@ from gi.repository import GLib
 from bluez import AdapterNotReady, Receiver
 from cluster import FaceTransition, STARTING, WAITING_FOR_CAR, draw
 from stream import HOLD_SECONDS, Stream
+from updates import presented
 
 WAIT_SECONDS = 30
 QUIET_SECONDS = 6
@@ -20,6 +22,8 @@ ENERGY_FIELDS = {"range_m_aaos", "distance_unit", "soc_aaos", "usable_capacity_w
 
 def frame_painter(redraw, quit_loop):
     DBusGMainLoop(set_as_default=True)
+    # An orderly service restart must not quarantine a working dashboard.
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, quit_loop)
     stream = Stream()
     transition = FaceTransition()
     receiver = None
@@ -111,6 +115,8 @@ def frame_painter(redraw, quit_loop):
             present(not sleeping)
         if status != last_status:
             print(status, flush=True)
+            if stream.live:
+                presented()
             if last_status is None:
                 GLib.idle_add(start_bluetooth)
             last_status = status

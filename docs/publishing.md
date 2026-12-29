@@ -21,7 +21,7 @@ Look for **Dashboard 3 signed** and **BUILD SUCCESSFUL**. Both outputs are under
 | `app/src/main/assets/dashboard.ex30` | Signed dashboard. Android embeds it whenever it’s present. Git ignores it, so sign on the build machine. |
 | `app/build/outputs/bundle/release/app-release.aab` | Android bundle for Google Play. |
 
-To test delivery, [install the update in Park](../SETUP.md#update-the-driver-display). After the Pi restarts, check for **Up to date** and confirm the **Driver display** build in **More info** matches the build you signed.
+To test delivery, install the car app and leave the car stopped in Park with the Pi connected. The [transfer starts automatically](../SETUP.md#update-the-driver-display). Wait for **Update saved**, then restart the Pi. Check for **Up to date** and confirm that **More info** shows the build you signed. Use a higher build number for any correction, even if a build failed to start.
 
 ## Prepare a signing computer
 

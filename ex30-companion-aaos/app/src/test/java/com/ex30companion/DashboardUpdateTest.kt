@@ -19,17 +19,15 @@ class DashboardUpdateTest {
     private val session = DashboardUpdate.from(bytes)!!
     private val phase get() = session.status.value.phase
 
-    private fun receive(kind: String, active: Int = 0, saved: Int = 0, offset: Int = -1, digest: String = "") =
-        session.reply(kind, active, saved, offset, digest)
+    private fun receive(kind: String, active: Int = 0, saved: Int = 0, offset: Int = -1,
+                        digest: String = "", now: Long = 0) =
+        session.reply(kind, active, saved, offset, digest, now)
 
     private fun start() {
-        assertEquals("check", session.next(false, 0)!!["update"])
+        assertEquals("slots", session.next(false, 0)!!["update"])
         receive("info")
-        session.confirm()
         assertNull(session.next(false, 10))
         assertEquals(DashboardUpdate.Phase.ParkRequired, phase)
-        assertNull(session.next(true, 20))
-        session.confirm()
     }
 
     private fun sendAll() {
@@ -55,13 +53,11 @@ class DashboardUpdateTest {
         assertNull(session.next(true, 60))
         receive("ready", digest = hash)
         assertEquals(mapOf("update" to "save", "digest" to hash), session.next(true, 70))
-        session.leaveSetup()
         assertNull(session.next(false, 80))
         assertEquals(DashboardUpdate.Phase.Saving, phase)
         receive("info", saved = 7)
         assertEquals(DashboardUpdate.Phase.Saved, phase)
         assertEquals(0, session.status.value.activeBuild)
-        session.confirm()
         assertNull(session.next(true, 90))
     }
 
@@ -70,35 +66,67 @@ class DashboardUpdateTest {
         receive("ready", digest = hash)
         assertEquals("cancel", session.next(false, 70)!!["update"])
         receive("ready", digest = hash)
-        assertNull(session.next(true, 80))
-        assertTrue(session.status.value.actionable)
+        assertNull(session.next(false, 75))
+        assertEquals(0, session.next(true, 80)!!["offset"])
+        assertNull(session.next(true, 85))
     }
 
-    @Test fun leavingSetupAndTimeoutRequireAnotherExplicitTap() {
+    @Test fun leavingParkCancelsAndTheNextParkRestartsFromZero() {
         start()
         session.next(true, 40)
-        session.leaveSetup()
-        assertEquals("cancel", session.next(true, 50)!!["update"])
-        assertNull(session.next(true, 60))
-        session.confirm()
+        assertEquals("cancel", session.next(false, 50)!!["update"])
+        receive("next", offset = 1536)
+        assertNull(session.next(false, 60))
         assertEquals(0, session.next(true, 70)!!["offset"])
+        assertNull(session.next(true, 75))
         assertEquals("cancel", session.next(true, 5070)!!["update"])
+        assertEquals(DashboardUpdate.Phase.Retrying, phase)
+        assertEquals("slots", session.next(true, 10070)!!["update"])
+        receive("info")
+        assertEquals(0, session.next(true, 10080)!!["offset"])
+        assertEquals("cancel", session.next(true, 15080)!!["update"])
         assertEquals(DashboardUpdate.Phase.Failed, phase)
-        assertNull(session.next(true, 5100))
+        assertNull(session.next(true, 30000))
     }
 
     @Test fun lostSaveReceiptChecksTheVersionWithoutRepeatingTheWrite() {
         sendAll()
         receive("ready", digest = hash)
         session.next(true, 60)
-        assertEquals("check", session.next(true, 33000)!!["update"])
-        assertEquals("check", session.next(false, 38000)!!["update"])
+        assertEquals("slots", session.next(true, 33000)!!["update"])
         assertEquals(DashboardUpdate.Phase.Confirming, phase)
-        assertFalse(session.status.value.actionable)
+        assertNull(session.next(false, 34000))
         receive("info", active = 7, saved = 7)
         assertEquals(DashboardUpdate.Phase.Current, phase)
         assertEquals(7, session.status.value.activeBuild)
         assertNull(session.next(true, 38050))
+    }
+
+    @Test fun lateReceiptAfterTimeoutCannotStartASecondTransfer() {
+        sendAll()
+        receive("ready", digest = hash)
+        assertEquals("save", session.next(true, 60)!!["update"])
+        assertEquals("slots", session.next(false, 33000)!!["update"])
+        assertNull(session.next(true, 38000))
+        assertEquals(DashboardUpdate.Phase.Retrying, phase)
+        receive("info", active = 5, saved = 5)
+        assertNull(session.next(true, 39000))
+        receive("info", active = 5, saved = 7)
+        assertEquals(DashboardUpdate.Phase.Saved, phase)
+        assertNull(session.next(true, 44000))
+    }
+
+    @Test fun staleRawSpeedAloneCancelsTheFinalSave() {
+        val readings = VehicleStateRepository()
+        val now = 3_000_000_000L
+        readings.update(GEAR_SELECTION, GEAR_PARK)
+        readings.updateTimed(PERF_VEHICLE_SPEED, 0f, 1_000_000_000L, now)
+        readings.updateTimed(PERF_VEHICLE_SPEED_DISPLAY, 0f, now, now)
+        sendAll()
+        receive("ready", digest = hash)
+        assertEquals("cancel", session.next(readings.parkedForUpdate(now), 60)!!["update"])
+        readings.updateTimed(PERF_VEHICLE_SPEED, 0f, now, now)
+        assertEquals(0, session.next(readings.parkedForUpdate(now), 70)!!["offset"])
     }
 
     @Test fun aFailedLaunchIsDistinctFromAnUpdateWaitingToStart() {
@@ -109,56 +137,122 @@ class DashboardUpdateTest {
         receive("start_failed", active = 0, saved = 7)
         assertEquals(DashboardUpdate.Phase.StartFailed, phase)
         assertEquals(0, session.status.value.activeBuild)
-        session.confirm()
-        assertNull(session.next(true, 50))
+        assertFalse(session.status.value.canRetry)
+        session.retry()
+        assertNull(session.next(true, 60000))
     }
 
-    @Test fun retryRequiresConfirmationAndRestartsAtTheFirstByte() {
+    @Test fun aNewerBuildCanReplaceAFailedOne() {
+        session.next(false, 0)
+        receive("start_failed", active = 5, saved = 6)
+        assertNull(session.next(false, 10))
+        assertEquals("part", session.next(true, 20)!!["update"])
+        assertEquals(5, session.status.value.activeBuild)
+    }
+
+    @Test fun rejectionRetriesOnceAfterFiveSecondsAndStillRequiresPark() {
         sendAll()
-        receive("rejected")
-        assertEquals(DashboardUpdate.Phase.Failed, phase)
+        receive("rejected", now = 60)
+        assertFalse(session.status.value.canRetry)
+        session.retry()
         receive("ready", digest = hash)
-        assertNull(session.next(true, 60))
-        session.confirm()
-        assertEquals(0, session.next(true, 70)!!["offset"])
+        assertNull(session.next(true, 5059))
+        assertEquals("slots", session.next(false, 5060)!!["update"])
+        receive("info")
+        assertNull(session.next(false, 5070))
+        assertEquals(0, session.next(true, 5080)!!["offset"])
+        receive("rejected", now = 5090)
+        assertEquals(DashboardUpdate.Phase.Failed, phase)
+        assertTrue(session.status.value.canRetry)
+        assertNull(session.next(true, 60000))
+    }
+
+    private fun timeOutBothVersionChecks() {
+        assertEquals("slots", session.next(true, 0)!!["update"])
+        assertNull(session.next(true, 5000))
+        assertEquals(DashboardUpdate.Phase.Retrying, phase)
+        assertEquals("slots", session.next(true, 10000)!!["update"])
+        assertNull(session.next(true, 15000))
+        assertEquals(DashboardUpdate.Phase.Unavailable, phase)
+        assertTrue(session.status.value.canRetry)
+    }
+
+    @Test fun eachTapRequestsOneFreshCheckAndCannotQueueAnotherAttempt() {
+        timeOutBothVersionChecks()
+        session.retry()
+        assertFalse(session.status.value.canRetry)
+        assertEquals("slots", session.next(true, 15010)!!["update"])
+        session.retry()
+        assertNull(session.next(true, 15020))
+        receive("info")
+        assertNull(session.next(false, 15030))
+        assertEquals(0, session.next(true, 15040)!!["offset"])
+        receive("rejected", now = 15050)
+        assertTrue(session.status.value.canRetry)
+        assertNull(session.next(true, 21000))
+        session.retry()
+        assertEquals("slots", session.next(true, 21010)!!["update"])
+        receive("info", saved = 7)
+        assertEquals(DashboardUpdate.Phase.Saved, phase)
+        assertNull(session.next(true, 21020))
+    }
+
+    @Test fun retryAfterAnUnconfirmedSaveChecksForTheSavedBuild() {
+        sendAll()
+        receive("ready", digest = hash)
+        assertEquals("save", session.next(true, 60)!!["update"])
+        session.retry()
+        assertNull(session.next(false, 100))
+        assertEquals("slots", session.next(false, 33000)!!["update"])
+        receive("info", now = 33010)
+        assertEquals(DashboardUpdate.Phase.Retrying, phase)
+        assertEquals("slots", session.next(true, 38010)!!["update"])
+        receive("info", saved = 7)
+        assertEquals(DashboardUpdate.Phase.Saved, phase)
+        assertNull(session.next(true, 39000))
+    }
+
+    @Test fun aSavedBuildIsNeverResentAfterReconnecting() {
+        session.next(true, 0)
+        receive("info", active = 5, saved = 7)
+        assertEquals(DashboardUpdate.Phase.Saved, phase)
+        assertNull(session.next(true, 10))
+        assertNull(session.next(false, 20))
+        assertNull(session.next(true, 30))
     }
 
     @Test fun silentDisplayOrNewerDashboardDoesNotReceiveData() {
-        session.next(true, 0)
-        assertNull(session.next(true, 5000))
-        assertEquals(DashboardUpdate.Phase.Unavailable, phase)
-        session.confirm()
-        assertNull(session.next(true, 6000))
+        timeOutBothVersionChecks()
+        assertNull(session.next(true, 20000))
+        receive("info")
+        assertNull(session.next(true, 21000))
         receive("info", active = 9, saved = 9)
         assertEquals(DashboardUpdate.Phase.Current, phase)
         assertEquals(9, session.status.value.activeBuild)
-        session.confirm()
-        assertNull(session.next(true, 7000))
+        assertFalse(session.status.value.canRetry)
+        assertNull(session.next(true, 22000))
     }
 
-    @Test fun runningBuildSurvivesTransferAndRetryUntilTheDisplayReportsANewOne() {
-        receive("info", active = 5, saved = 5)
+    @Test fun runningBuildSurvivesTransferAndRejection() {
         session.next(true, 0)
-        session.confirm()
+        receive("info", active = 5, saved = 5)
         session.next(true, 1)
         assertEquals(5, session.status.value.activeBuild)
-        receive("rejected")
-        assertEquals(5, session.status.value.activeBuild)
-        session.confirm()
-        session.leaveSetup()
+        receive("rejected", now = 2)
+        assertEquals(DashboardUpdate.Phase.Retrying, phase)
+        assertEquals("slots", session.next(true, 5002)!!["update"])
         assertEquals(5, session.status.value.activeBuild)
     }
 
     @Test fun appWithoutAPackageCanReadTheRunningBuildButNeverStartAnUpdate() {
         val check = DashboardUpdate()
         assertNull(check.status.value.activeBuild)
-        assertEquals(mapOf("update" to "check"), check.next(true, 0))
+        assertEquals(mapOf("update" to "slots"), check.next(true, 0))
         assertNull(check.next(true, 5000))
         assertNull(check.status.value.activeBuild)
-        check.reply("info", 5, 7, -1, "")
+        check.reply("info", 5, 7, -1, "", 5010)
         assertEquals(5, check.status.value.activeBuild)
         assertEquals(DashboardUpdate.Phase.NoPackage, check.status.value.phase)
-        check.confirm()
         assertNull(check.next(true, 6000))
     }
 

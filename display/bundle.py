@@ -1,11 +1,11 @@
 """One signed dashboard. Never trust filenames, commands or keys from the car."""
 import json
 import struct
+import sys
 from pathlib import Path
 
 APP = Path(__file__).resolve().parent
 KEY = APP / "update.pub"
-UPDATE = Path("ex30-display/dashboard.ex30")
 MODULES = ("stream", "cluster", "dashboard")
 LIMIT = 65536
 HEADER = struct.Struct(">4sII")
@@ -46,7 +46,7 @@ def read_dashboard(path):
     try:
         return verify(data), data
     except ValueError as error:
-        print("Ignoring invalid dashboard:", error, flush=True)
+        print("Ignoring invalid dashboard:", error, file=sys.stderr)
         return 0, b""
 
 

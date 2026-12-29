@@ -32,7 +32,6 @@ import com.ex30companion.databinding.DisplayChoiceBinding
 import com.ex30companion.databinding.SetupPromptBinding
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 
 /** A parked setup screen. Only an explicit selection can create a new bond. */
@@ -49,7 +48,6 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
     private var repairTarget: String? = null
     private var pairAfterRestart = false
     private var dialog: AlertDialog? = null
-    private var updatePrompt: AlertDialog? = null
     private val permissions = listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
 
     private val reconnectAccess = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -400,9 +398,7 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         statusJob?.cancel()
         statusJob = lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                // A first speed reading on the same connection must not interrupt a transfer.
-                BridgeClient.connection.distinctUntilChangedBy { (it as? DisplayLink.Connected)?.update ?: it }
-                    .collectLatest(::showLink)
+                BridgeClient.connection.collectLatest(::showLink)
             }
         }
     }
@@ -413,25 +409,16 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         val dot = if (link is DisplayLink.Connected) R.drawable.connected_dot else 0
         ui.connection.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, 0, 0, 0)
         if (link !is DisplayLink.Connected) return showActions(link)
-        val update = link.update
-        try {
-            update.status.collect { showActions(link) }
-        } finally {
-            update.leaveSetup()
-            updatePrompt?.dismiss()
-        }
+        link.update.status.collect { showActions(link, it) }
     }
 
-    private fun showActions(link: DisplayLink) = with(ui) {
-        val update = (link as? DisplayLink.Connected)?.update
-        val state = update?.status?.value
+    private fun showActions(link: DisplayLink, state: DashboardUpdate.Status? = null) = with(ui) {
         val busy = state?.busy == true
         moreInfo.isVisible = !busy
         switchDisplay.isVisible = !busy
         repair.isVisible = !busy && link != DisplayLink.Unpaired
         progress.isVisible = busy
         if (busy) showProgress(state)
-        updateBadge.isVisible = state?.phase == Phase.Available || state?.phase == Phase.ParkRequired
         updateStatus.text = when (state?.phase) {
             Phase.Probing -> getString(R.string.update_probing)
             Phase.Current -> getString(R.string.update_current)
@@ -440,6 +427,7 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
         updateStatus.isVisible = updateStatus.text.isNotEmpty()
         status.text = when (state?.phase) {
             Phase.Unavailable -> getString(R.string.update_unavailable)
+            Phase.Retrying -> getString(R.string.update_retrying)
             Phase.ParkRequired -> getString(R.string.update_park)
             Phase.Saved -> getString(R.string.update_saved)
             Phase.StartFailed -> getString(R.string.update_start_failed)
@@ -447,26 +435,15 @@ class MainActivity : AppCompatActivity(), RepairClient.Listener {
             else -> null
         }
         status.isVisible = status.text.isNotEmpty()
-        if (state?.actionable != true) updatePrompt?.dismiss()
         when {
+            link is DisplayLink.Connected && state?.canRetry == true ->
+                showPrimary(R.string.try_again) { link.update.retry() }
             link == DisplayLink.Unpaired -> showPrimary(R.string.repair_display) { begin(true) }
             link == DisplayLink.RadioOff -> showPrimary(R.string.enable_bluetooth) {
                 startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
             }
-            state?.actionable == true -> {
-                val title = if (state.phase == Phase.Failed) R.string.update_retry else R.string.update_display
-                showPrimary(title) { confirmUpdate(update) }
-            }
             else -> primary.isVisible = false
         }
-    }
-
-    private fun confirmUpdate(update: DashboardUpdate) {
-        updatePrompt = AlertDialog.Builder(this, R.style.SetupDialog)
-            .setView(promptView(getString(R.string.update_confirm)).root)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.update_install) { _, _ -> update.confirm() }
-            .show()
     }
 
     private fun showProgress(status: DashboardUpdate.Status) = with(ui) {

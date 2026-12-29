@@ -14,8 +14,10 @@ Check the top of the app in Park ([day](setup-day.png) · [night](setup-night.pn
 | **Pairing lost** | [Re-pair the display](#re-pair-from-the-car). |
 | **Asleep** | Wake the center screen. The app pauses when the screen sleeps, even during charging. |
 | A dash for speed | Check vehicle speed permission in the car. The dash appears when speed data is unavailable. |
-| No **Update driver display** button | Wait for a connection in Park at zero speed. The car app offers an update only if it includes a newer [signed version](publishing.md). |
+| Waiting for Park | The car app sends a newer [signed dashboard](publishing.md) automatically once the car reports Park and zero speed. |
+| **Update interrupted** or **Can’t check the driver display version** | The app has already retried once. Tap **Try again** in Park. If the problem persists, check the signing key and [dashboard storage](dashboard-storage.md#verify-the-installation). |
 | **Update saved** | The update takes effect the next time the driver display powers on. |
+| **The update couldn’t start** | The Pi has fallen back to another dashboard. Check the running build under **More info**. A newer signed build can replace the failed one. |
 
 If the Pi stays blank, run these commands over SSH. Look for an active service, **Bluetooth display connection accepted** and **Live dashboard drawn**.
 
@@ -45,7 +47,7 @@ sudo journalctl -b -u ex30-protect-storage -n 20 --no-pager
 
 If it’s waiting for a Bluetooth bond, check that the dashboard shows live readings. The service retries automatically. When you see **SD card protection is configured for the next boot**, [finish setup](../SETUP.md#finish-setup).
 
-After the restart, `findmnt -no FSTYPE /` should show `overlay`. Run `findmnt -no OPTIONS /media/root-ro` and `findmnt -no OPTIONS /boot/firmware` (use `/boot` if that’s where `config.txt` lives). Both should include `ro`. If the SD card is still writable, check for a custom `rw` setting in `cmdline.txt`.
+After the restart, [check that the card is protected](dashboard-storage.md#verify-the-installation). If it’s still writable, check for a custom `rw` setting in `cmdline.txt`.
 
 ## Re-pair from the car
 

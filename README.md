@@ -36,7 +36,7 @@ Use the car’s own instruments for warnings and current speed. This panel can b
 - **Dark screen** — A parked disconnect puts the panel to sleep. The Pi keeps listening while powered and wakes on the next snapshot. [Startup and connection checks](docs/display-help.md#checking-the-display)
 - **Missing reading** — Check the app’s vehicle permissions. Speed and power tolerate a five-second gap independently. Longer gaps leave a dash for speed or hide power without interrupting the other instruments.
 - **Power use while parked** — Open [More info](docs/vehicle-stats.png) for connection timing, uptime and activity during the last pause. The Pi draws power separately. [How to read the counters](docs/display-help.md#connection-and-uptime)
-- **Driver display updates** — In Park, tap **Update driver display** when available. The [signed update](SETUP.md#update-the-driver-display) transfers over Bluetooth and takes effect the next time the display powers on.
+- **Driver display updates** — The car app sends [signed updates](SETUP.md#update-the-driver-display) automatically over Bluetooth while stopped in Park. They take effect the next time the display powers on.
 
 ## Development
 

@@ -9,8 +9,8 @@ Join the [internal test](https://play.google.com/apps/testing/com.bcapps.ex30dis
 ## Set up the Pi
 
 1. In [Raspberry Pi Imager](https://www.raspberrypi.com/software/), select **Raspberry Pi OS Lite (64-bit, Trixie)**. Set a hostname, username, password and Wi-Fi. Enable SSH and write the card.
-2. Insert the card, connect the HDMI screen and power on the Pi. Give it a few minutes to join Wi-Fi.
-3. Connect your computer to the same network. From the project folder, copy the display software and connect to the Pi. Replace `alex` and `driverdisplay` with the username and hostname you chose.
+2. Insert the card, connect the HDMI screen and let the Pi finish its first boot. [Prepare 128 MiB for dashboard updates](docs/dashboard-storage.md) using a Linux computer or a Linux live USB. This is a one-time step.
+3. With the Pi back on Wi-Fi, copy the display software and connect to the Pi from the project folder. Replace `alex` and `driverdisplay` with your username and hostname.
 
 ```sh
 scp -r display alex@driverdisplay.local:
@@ -46,10 +46,8 @@ Once you see **active**, run `sudo reboot`. The terminal will disconnect. When t
 
 ## Update the driver display
 
-Open the car app in Park and wait for **Connected** beside the driver display name. If you see **Update available**, tap **Update driver display** → **Install update**. The transfer uses Bluetooth and needs no Wi-Fi.
+When the car app includes a newer signed dashboard, it transfers automatically over Bluetooth while stopped in Park. You can leave the app screen. If you drive away before the save starts, the app tries again the next time you park.
 
-Stay in Park with the setup screen open and the driver display powered on. The percentage tracks the transfer. Keep waiting while the display checks and saves the update. Once you see **Update saved**, the update takes effect the next time the driver display powers on.
-
-After the display reconnects, tap **More info** to check the running driver display build and the Android app version.
+**Update saved** means the dashboard will start the next time the Pi powers on. You can check the running build under **More info** in the car app.
 
 [Display help and pairing](docs/display-help.md) · [Build and test](docs/development.md) · [Publish a dashboard](docs/publishing.md)
