@@ -1,6 +1,6 @@
 # Set up EX30 Driver Display
 
-You’ll need a Raspberry Pi with Bluetooth Classic, an HDMI screen, a microSD card, steady power and a computer with this project. Park within Wi-Fi range so you can reach the Pi from your computer during setup. The car and Pi communicate over Bluetooth.
+You’ll need a Raspberry Pi with Bluetooth Classic, an HDMI screen, a dedicated microSD card, steady wall power and a computer with this project. Keep the Pi and your computer on the same Wi-Fi with internet access during installation. The car and Pi communicate over Bluetooth.
 
 ## Install the car app
 
@@ -9,21 +9,23 @@ Join the [internal test](https://play.google.com/apps/testing/com.bcapps.ex30dis
 ## Set up the Pi
 
 1. In [Raspberry Pi Imager](https://www.raspberrypi.com/software/), select **Raspberry Pi OS Lite (64-bit, Trixie)**. Set a hostname, username, password and Wi-Fi. Enable SSH and write the card.
-2. Insert the card, connect the HDMI screen and let the Pi finish its first boot. [Prepare 128 MiB for dashboard updates](docs/dashboard-storage.md) using a Linux computer or a Linux live USB. This is a one-time step.
-3. With the Pi back on Wi-Fi, copy the display software and connect to the Pi from the project folder. Replace `alex` and `driverdisplay` with your username and hostname.
+2. Insert the card, connect HDMI and power the Pi from the wall. Let it finish its first boot.
+3. From the project folder on your computer, run these commands. Replace `alex` and `driverdisplay` with your Pi username and hostname.
 
 ```sh
 scp -r display alex@driverdisplay.local:
 ssh alex@driverdisplay.local
 ```
 
-In the Pi terminal, run the installer. It downloads the required packages and sets up Bluetooth and wireless updates.
+4. In that SSH session, run the installer and keep the terminal open.
 
 ```sh
 sudo sh display/install.sh
 ```
 
-Look for a name like **EX30 Display A1B2** on the Pi screen. If it’s sideways, [rotate the picture](docs/display-help.md#rotate-the-screen) before pairing.
+The installer sets up Bluetooth and reserves two small files for [automatic updates](docs/dashboard-storage.md). Keep power connected and wait for a name like **EX30 Display A1B2** on the Pi screen.
+
+If the picture is sideways, [rotate it](docs/display-help.md#rotate-the-screen) before pairing.
 
 ## Pair in Park
 

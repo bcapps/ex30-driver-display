@@ -66,6 +66,8 @@ class Receiver(dbus.service.Object):
         self.owner = self.owner_file.read_text().strip() if self.owner_file.exists() else None
         self.link = None
         self.transfer = Transfer(self.reply) if self.owner and dashboard_loader.available else None
+        if self.transfer:
+            print("Dashboard update receiver ready", flush=True)
         self.device = None
         self.watch = None
         self.recovery = None

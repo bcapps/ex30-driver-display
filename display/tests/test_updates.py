@@ -35,11 +35,9 @@ class DashboardTests(unittest.TestCase):
         self.key = Ed25519PrivateKey.generate()
         public = self.home / "update.pub"
         public.write_bytes(self.key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw))
-        self.package = self.home / "slots/a.ex30"
-        self.package.parent.mkdir()
-        device = self.home / "update-device"
-        device.symlink_to(public)
-        self.patch(slots, DATA=self.package.parent, DEVICE=device, mounted=Mock(return_value=True))
+        self.package, self.second = slots.paths(self.home)
+        slots.prepare(self.home)
+        self.patch(slots, boot_partition=Mock(return_value=self.home), mounted=Mock(return_value=True))
         self.patch(bundle, KEY=public)
         self.patch(dashboard_loader, active=0, saved=0, available=False, start_failed=False,
                    has_presented=False, outcome=None)
@@ -257,32 +255,69 @@ class DashboardTests(unittest.TestCase):
         save_dashboard.save(bundle.pack(self.key, 10))
         self.assertEqual([(s.build, s.status) for s in slots.read()], [(10, "new"), (9, "good")])
 
-    def test_power_loss_before_or_after_rename_preserves_the_good_slot(self):
+    def test_setup_allocates_once_and_never_truncates_existing_files(self):
+        self.assertEqual(self.package.read_bytes(), bytes(slots.SIZE))
+        self.assertEqual(self.second.read_bytes(), bytes(slots.SIZE))
+        self.assertNotEqual(self.package.parent, self.second.parent)
+        inode = self.package.stat().st_ino
         save_dashboard.save(self.data)
         save_dashboard.record(b"good 7")
-        newer = bundle.pack(self.key, 8)
-        for failure in ([OSError("file sync")], [None, OSError("directory sync")]):
-            with patch.object(save_dashboard.os, "fsync", side_effect=failure), self.assertRaises(OSError):
-                save_dashboard.save(newer)
-            self.assertEqual(bundle.read_dashboard(self.package), (7, self.data))
-            self.assertEqual(slots.read()[0].build, 7 if len(failure) == 1 else 8)
-        self.assertEqual(self.mount.call_args_list, [call("rw"), call("ro")] * 4)
+        slots.prepare(self.home)
+        self.assertEqual(self.package.stat().st_ino, inode)
+        self.assertEqual(slots.read()[0].status, "good")
+        self.second.write_bytes(b"unexpected")
+        with self.assertRaises(OSError):
+            slots.prepare(self.home)
+        self.assertEqual(self.second.read_bytes(), b"unexpected")
 
-    def test_power_loss_while_confirming_leaves_the_trial_and_its_backup(self):
+    def test_slot_size_change_during_remount_blocks_the_write(self):
+        def remount(mode):
+            if mode == "rw":
+                self.package.write_bytes(b"unexpected")
+
+        self.mount.side_effect = remount
+        with self.assertRaisesRegex(OSError, "slot changed"):
+            save_dashboard.save(self.data)
+        self.assertEqual(self.package.read_bytes(), b"unexpected")
+        self.assertEqual(self.mount.call_args_list, [call("rw"), call("ro")])
+
+    def test_interrupted_overwrite_cannot_inherit_an_old_approval(self):
         save_dashboard.save(self.data)
         save_dashboard.record(b"good 7")
         save_dashboard.save(bundle.pack(self.key, 8))
-        with patch.object(save_dashboard.os, "fsync", side_effect=OSError("I/O")), self.assertRaises(OSError):
-            save_dashboard.record(b"good 8")
-        self.assertEqual([(s.build, s.status) for s in slots.read()], [(8, "new"), (7, "good")])
-        self.assertFalse(save_dashboard.WRITING.exists())
+        save_dashboard.record(b"good 8")
+        backup = self.second.read_bytes()
+        old = self.package.read_bytes()
+        new = bundle.pack(self.key, 9)
+        for cut in (0, 6, 512, 4096, len(new) - 32, len(new)):
+            with self.subTest(cut=cut):
+                self.package.write_bytes(new[:cut] + old[cut:])
+                builds = [(s.build, s.status) for s in slots.read()]
+                self.assertIn((8, "good"), builds)
+                self.assertNotIn((9, "good"), builds)
+                if cut == len(new):
+                    self.assertIn((9, "new"), builds)
+                elif cut >= 512:
+                    self.assertIn((0, "new"), builds)
+                self.assertEqual(self.second.read_bytes(), backup)
 
-    def test_retry_and_reconnect_confirm_a_rename_only_after_directory_sync(self):
+    def test_torn_confirmation_leaves_the_trial_and_its_backup(self):
+        save_dashboard.save(self.data)
+        save_dashboard.record(b"good 7")
+        save_dashboard.save(bundle.pack(self.key, 8))
+        with self.second.open("r+b") as file:
+            file.seek(bundle.LIMIT)
+            file.write(slots.read()[0].receipt(b"good 8")[:12])
+        self.assertEqual([(s.build, s.status) for s in slots.read()], [(8, "new"), (7, "good")])
+        save_dashboard.record(b"good 8")
+        self.assertEqual(slots.read()[0].status, "good")
+
+    def test_retry_and_reconnect_confirm_a_write_only_after_sync(self):
         self.checked()
         with patch.dict(os.environ, RUNTIME_DIRECTORY=str(self.home)), \
                 patch.object(updates, "write", side_effect=save_dashboard.save) as write, \
                 patch.object(os, "statvfs", return_value=Mock(f_flag=os.ST_RDONLY)), \
-                patch.object(slots, "sync_directory", side_effect=[OSError("sync"), OSError("sync"), None]):
+                patch.object(os, "fsync", side_effect=[OSError("sync"), OSError("sync"), None]):
             self.send("save", digest=self.digest)
             self.finish_work()
             self.reply.assert_called_with("rejected")
@@ -295,6 +330,22 @@ class DashboardTests(unittest.TestCase):
             self.probe("info", active=0, saved=7)
             write.assert_called_once_with(self.data)
 
+    def test_partial_overwrite_of_a_pending_build_can_retry_from_the_running_fallback(self):
+        save_dashboard.save(self.data)
+        save_dashboard.record(b"good 7")
+        save_dashboard.save(bundle.pack(self.key, 8))
+        dashboard_loader.active = 7
+        dashboard_loader.saved = 8
+        newer = bundle.pack(self.key, 9)
+        self.transfer.unconfirmed_digest = hashlib.sha256(newer).hexdigest()
+        with self.second.open("r+b") as file:
+            file.write(newer[:512])
+        with patch.object(os, "statvfs", return_value=Mock(f_flag=os.ST_RDONLY)):
+            self.probe("info", active=7, saved=7)
+        self.parts(newer[:1536])
+        self.reply.assert_called_with("next", offset=1536)
+        self.assertEqual(slots.read()[0].status, "good")
+
     def test_failed_write_allows_resending_only_after_verifying_the_protected_slots(self):
         self.checked()
         with patch.dict(os.environ, RUNTIME_DIRECTORY=str(self.home)), \
@@ -305,9 +356,9 @@ class DashboardTests(unittest.TestCase):
         with patch.object(os, "statvfs", return_value=Mock(f_flag=0)) as volume:
             self.probe("rejected")
             volume.return_value.f_flag = os.ST_RDONLY
-            self.package.mkdir()
+            self.package.unlink()
             self.probe("rejected")
-            self.package.rmdir()
+            slots.prepare(self.home)
             self.probe("info", active=0, saved=0)
             self.parts(self.data[:1536])
             self.reply.assert_called_with("next", offset=1536)
@@ -319,7 +370,7 @@ class DashboardTests(unittest.TestCase):
             dashboard_loader.activate()  # The trial crashed. The built-in fallback must draw first.
         newer = bundle.pack(self.key, 8)
         with patch.object(updates, "write", side_effect=save_dashboard.record) as write, \
-                patch.object(slots, "sync_directory", side_effect=[OSError("sync"), OSError("sync"), None]), \
+                patch.object(os, "fsync", side_effect=[OSError("sync"), OSError("sync"), None]), \
                 patch.object(updates.subprocess, "run"):
             with self.assertRaisesRegex(ValueError, "startup"):
                 updates.check(newer)
@@ -341,8 +392,8 @@ class DashboardTests(unittest.TestCase):
         self.assertIsNone(dashboard_loader.outcome)
 
     def test_unreadable_slot_allows_fallback_but_prevents_writes(self):
-        self.package.write_bytes(self.data)
-        (slots.DATA / "b.ex30").mkdir()
+        self.package.write_bytes(self.data.ljust(slots.SIZE, b"\0"))
+        self.second.unlink()
         with patch.dict(os.environ, RUNTIME_DIRECTORY=str(self.home)), patch.object(dashboard_loader, "load"):
             dashboard_loader.activate()
             self.assertEqual(dashboard_loader.active, 7)
@@ -357,44 +408,42 @@ class DashboardTests(unittest.TestCase):
         save_dashboard.save(bundle.pack(self.key, 8))
         save_dashboard.record(b"good 8")
         with patch.dict(os.environ, RUNTIME_DIRECTORY=str(self.home)), patch.object(dashboard_loader, "load") as load:
-            slots.read()[0].path.write_bytes(b"corrupt")
+            slots.read()[0].path.write_bytes(b"corrupt".ljust(slots.SIZE, b"\0"))
             dashboard_loader.activate()
             self.assertEqual(dashboard_loader.active, 7)
-            self.package.write_bytes(b"corrupt")
+            self.package.write_bytes(b"corrupt".ljust(slots.SIZE, b"\0"))
             dashboard_loader.activate()
             self.assertEqual(dashboard_loader.active, 0)
             load.assert_called_once_with(self.data)
 
     def test_repairing_a_corrupt_slot_leaves_the_writer_reply_channel_clean(self):
-        self.package.write_bytes(b"incomplete")
+        self.package.write_bytes(b"incomplete".ljust(slots.SIZE, b"\0"))
         with patch("sys.stdout", new_callable=io.StringIO) as reply:
             save_dashboard.save(self.data)
         self.assertEqual(reply.getvalue(), "")
-        self.assertEqual(bundle.read_dashboard(self.package), (7, self.data))
+        self.assertEqual(slots.read_slot(self.package).data, self.data)
 
     def test_incomplete_writes_are_never_loaded(self):
         with patch.dict(os.environ, RUNTIME_DIRECTORY=str(self.home)), patch.object(dashboard_loader, "load") as load:
-            self.package.with_suffix(".tmp").write_bytes(self.data)
-            dashboard_loader.activate()
-            self.assertTrue(dashboard_loader.available)
-            for data in (self.data[:135], self.data[:-1], self.data + b"x", bytes(bundle.LIMIT + 1)):
-                self.package.write_bytes(data)
+            for data in (self.data[:135], self.data[:-2], bytes(slots.SIZE + 1)):
+                self.package.write_bytes(data.ljust(slots.SIZE, b"\0"))
                 dashboard_loader.activate()
                 self.assertEqual(dashboard_loader.saved, 0)
             load.assert_not_called()
 
-    def test_early_start_waits_for_the_data_mount(self):
-        self.package.write_bytes(self.data)
+    def test_early_start_waits_for_the_firmware_mount(self):
+        self.package.write_bytes(self.data.ljust(slots.SIZE, b"\0"))
         slots.mounted.side_effect = [False, True]
         with patch.dict(os.environ, RUNTIME_DIRECTORY=str(self.home)), patch.object(dashboard_loader, "load") as load:
-            dashboard_loader.activate()
+            with patch.object(dashboard_loader.time, "monotonic", side_effect=[0, 4]):
+                dashboard_loader.activate()
         load.assert_called_once_with(self.data)
         self.assertEqual(dashboard_loader.active, 7)
 
     def test_missing_volume_never_writes_or_loads_from_overlay(self):
         slots.mounted.return_value = False
-        self.package.write_bytes(self.data)
-        with patch.object(dashboard_loader.time, "monotonic", side_effect=[0, 4]):
+        self.package.write_bytes(self.data.ljust(slots.SIZE, b"\0"))
+        with patch.object(dashboard_loader.time, "monotonic", side_effect=[0, 7]):
             dashboard_loader.activate()
         self.assertFalse(dashboard_loader.available)
         self.assertEqual(dashboard_loader.active, 0)
@@ -436,7 +485,7 @@ class DashboardTests(unittest.TestCase):
             save_dashboard.save(self.data)
         save_dashboard.mount_is.assert_has_calls([
             call("/", "overlay", "rw"), call("/media/root-ro", "ext4", "ro"),
-            call(self.home, "vfat", "ro"), call(slots.DATA, "ext4", "ro")
+            call(self.home, "vfat", "ro")
         ])
         save_dashboard.bond_saved.return_value = True
         (self.home / "request-repair").touch()
@@ -450,8 +499,7 @@ class DashboardTests(unittest.TestCase):
                 save_dashboard.save(self.data)
         self.assertEqual(self.mount.call_args_list, [call("rw"), call("ro")])
         self.assertFalse(save_dashboard.WRITING.exists())
-        self.assertFalse(self.package.exists())
-        self.assertFalse(self.package.with_suffix(".tmp").exists())
+        self.assertEqual(self.package.stat().st_size, slots.SIZE)
         self.checked()
         future = Future()
         future.set_exception(OSError("I/O"))
@@ -549,7 +597,7 @@ class DashboardTests(unittest.TestCase):
 
     @unittest.skipIf(os.geteuid() == 0, "Never run received dashboard code as root")
     def test_signed_dashboard_loads_and_draws_in_an_isolated_process(self):
-        for name in ("bundle", "dashboard_loader", "bluez", "recovery", "updates", "slots"):
+        for name in ("bundle", "dashboard_loader", "bluez", "recovery", "updates", "slots", "protect_storage"):
             shutil.copy(bundle.APP / f"{name}.py", self.home)
         (self.home / "fonts").symlink_to(bundle.APP / "fonts")
 
@@ -577,13 +625,15 @@ class DashboardTests(unittest.TestCase):
 class RemountTests(unittest.TestCase):
     @patch.object(slots, "mounted", return_value=True)
     @patch.object(save_dashboard.subprocess, "run")
-    def test_only_the_dedicated_data_partition_changes_mode(self, run, mounted):
+    def test_only_the_firmware_mount_changes_mode(self, run, mounted):
         for mode in ("rw", "ro"):
             save_dashboard.remount(mode)
             self.assertEqual(run.call_args_list[-2].args[0],
-                             ["mount", "-o", "remount,nodev,nosuid,noexec,noatime," + mode, slots.DATA])
-            self.assertEqual(run.call_args.args[0], ["findmnt", "-rn", "-M", slots.DATA, "-t", "ext4", "-O", mode])
+                             ["mount", "-o", "remount," + mode, save_dashboard.BOOT])
+            self.assertEqual(run.call_args.args[0], ["findmnt", "-rn", "-M", save_dashboard.BOOT, "-t", "vfat", "-O", mode])
         mounted.return_value = False
         with self.assertRaises(RuntimeError):
             save_dashboard.remount("rw")
         self.assertEqual(run.call_count, 4)
+        save_dashboard.remount("ro")
+        self.assertEqual(run.call_args_list[-2].args[0], ["mount", "-o", "remount,ro", save_dashboard.BOOT])

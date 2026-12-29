@@ -1,4 +1,5 @@
 """Prepare a paired Raspberry Pi OS display for power loss on future boots."""
+import fcntl
 import os
 import re
 import subprocess
@@ -12,6 +13,13 @@ RASPI_CONFIG = ["/usr/bin/raspi-config", "nonint"]
 
 def boot_partition():
     return Path("/boot/firmware") if Path("/boot/firmware/config.txt").is_file() else Path("/boot")
+
+
+def boot_lock():
+    # Pairing repair and the socket writer both change the firmware mount.
+    lock = Path("/run/ex30-boot.lock").open("a")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    return lock
 
 
 def bond_saved():

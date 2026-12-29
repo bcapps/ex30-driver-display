@@ -47,4 +47,4 @@ The signed package is at most 65,536 bytes. Its 12-byte header contains ASCII `E
 
 Before replying `ready`, the Pi renders the signed dashboard in an isolated process. The waiting screen must leave the build unconfirmed. The first simulated live reading must confirm it.
 
-The privileged writer rechecks the signature and build number, flushes a temporary file, replaces the spare [dashboard slot](../../docs/dashboard-storage.md), syncs the directory and verifies the bytes after restoring read-only protection. A new build can start only on the next boot. A failed build still counts toward `saved` so the app won’t keep sending it.
+The privileged writer rechecks the signature and build number, writes and flushes the preallocated spare [dashboard slot](../../docs/dashboard-storage.md), then verifies the bytes after restoring read-only protection. A receipt in the slot binds the launch result to the exact signed package. A new build can start only on the next boot. A failed build still counts toward `saved` so the app won’t keep sending it.

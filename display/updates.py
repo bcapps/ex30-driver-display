@@ -48,12 +48,14 @@ def save(data):
 
 
 def recheck(digest):
-    # A rename can succeed even if the directory sync or read-only remount failed.
-    if not slots.mounted() or not (os.statvfs(slots.DATA).f_flag & os.ST_RDONLY):
+    # An interrupted acknowledgement may follow a complete write.
+    if not slots.mounted() or not (os.statvfs(slots.boot_partition()).f_flag & os.ST_RDONLY):
         raise OSError("Dashboard storage is not protected")
-    slots.sync_directory()
     newest = slots.read_pair()[0]
-    if newest.build != dashboard_loader.saved and hashlib.sha256(newest.data).hexdigest() != digest:
+    newest.sync()
+    # Replacing an untried build can leave only the running fallback intact.
+    if (newest.build not in (dashboard_loader.saved, dashboard_loader.active)
+            and hashlib.sha256(newest.data).hexdigest() != digest):
         raise OSError("Unexpected dashboard after save")
     return newest.build
 

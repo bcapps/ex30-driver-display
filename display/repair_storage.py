@@ -3,7 +3,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from protect_storage import OWNER, RASPI_CONFIG, boot_partition, configured, stage_protection
+from protect_storage import OWNER, RASPI_CONFIG, boot_lock, boot_partition, configured, stage_protection
 
 BOOT = boot_partition()
 MARKER = BOOT / "ex30-repair-pending"
@@ -56,4 +56,5 @@ def repair():
 
 
 if __name__ == "__main__":
-    repair()
+    with boot_lock():
+        repair()

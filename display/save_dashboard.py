@@ -6,7 +6,7 @@ from pathlib import Path
 
 import bundle
 import slots
-from protect_storage import bond_saved, boot_partition
+from protect_storage import bond_saved, boot_lock, boot_partition
 
 BOOT = boot_partition()
 WRITING = Path("/run/ex30-writing-dashboard")
@@ -23,8 +23,7 @@ def protected_slots():
     mount_is("/media/root-ro", "ext4", "ro")
     mount_is(BOOT, "vfat", "ro")
     if not slots.mounted():
-        raise RuntimeError("Missing dashboard data volume")
-    mount_is(slots.DATA, "ext4", "ro")
+        raise RuntimeError("Missing firmware volume")
     if not bond_saved() or any(path.exists() for path in (
         BOOT / "ex30-repair-pending",
         RUNTIME / "request-repair", Path("/run/ex30-repair-ready"),
@@ -34,10 +33,11 @@ def protected_slots():
 
 
 def remount(mode):
-    if not slots.mounted():
-        raise RuntimeError("Dashboard data volume changed")
-    subprocess.run(["mount", "-o", "remount,nodev,nosuid,noexec,noatime," + mode, slots.DATA], check=True)
-    mount_is(slots.DATA, "ext4", mode)
+    # Cleanup must still try to protect the volume after a failed read.
+    if mode == "rw" and (not slots.mounted() or BOOT != boot_partition()):
+        raise RuntimeError("Firmware volume changed")
+    subprocess.run(["mount", "-o", "remount," + mode, BOOT], check=True)
+    mount_is(BOOT, "vfat", mode)
 
 
 def protect():
@@ -46,28 +46,25 @@ def protect():
         WRITING.unlink()
 
 
-def replace(target, data):
-    temp = target.with_suffix(".tmp")
+def write_slot(slot, data, offset):
+    # Never allocate, rename, truncate or unlink files on FAT during an update.
     WRITING.touch()
     try:
         remount("rw")
-        try:
-            temp.unlink(missing_ok=True)
-            with temp.open("xb") as stream:
-                if stream.write(data) != len(data):
-                    raise OSError("Short write")
-                # The display user must be able to verify files created under UMask=0077.
-                os.fchmod(stream.fileno(), 0o644)
-                stream.flush()
-                os.fsync(stream.fileno())
-            temp.replace(target)
-            slots.sync_directory()
-        finally:
-            temp.unlink(missing_ok=True)
+        with slot.path.open("r+b", buffering=0) as file:
+            info = os.fstat(file.fileno())
+            if info.st_dev != BOOT.stat().st_dev or info.st_size != slots.SIZE or offset + len(data) > slots.SIZE:
+                raise OSError("Dashboard slot changed")
+            file.seek(offset)
+            if file.write(data) != len(data):
+                raise OSError("Short dashboard write")
+            os.fsync(file.fileno())
     finally:
         protect()
-    if target.read_bytes() != data:
-        raise OSError("Dashboard verification failed")
+    with slot.path.open("rb") as file:
+        file.seek(offset)
+        if file.read(len(data)) != data:
+            raise OSError("Dashboard verification failed")
 
 
 def save(data):
@@ -77,30 +74,33 @@ def save(data):
         raise ValueError("Dashboard build must increase")
     # Only a confirmed dashboard earns a slot change. Keep at most one trial.
     target = other if newest.status == "good" else newest
-    replace(target.path, data)
+    write_slot(target, data.ljust(bundle.LIMIT, b"\0"), 0)
 
 
 def record(outcome):
     newest = protected_slots()[0]
     # Retry a possibly interrupted sync without rewriting a matching result.
     if newest.build and newest.status != "new" and outcome == newest.result(newest.status):
-        slots.sync_directory()
+        newest.sync()
         return
     allowed = {newest.result("failed")}
     if newest.status == "new":
         allowed.add(newest.result("good"))
     if not newest.build or newest.status == "failed" or outcome not in allowed:
         raise ValueError("Unexpected dashboard result")
-    replace(newest.marker, outcome)
+    write_slot(newest, newest.receipt(outcome), bundle.LIMIT)
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["protect"]:
-        protect()
+        with boot_lock():
+            protect()
     else:
         request = sys.stdin.buffer.read(bundle.LIMIT + 1)
-        if request.startswith((b"good ", b"failed ")):
-            record(request)
-        else:
-            save(request)
+        with boot_lock():
+            protect()
+            if request.startswith((b"good ", b"failed ")):
+                record(request)
+            else:
+                save(request)
         print("saved", flush=True)

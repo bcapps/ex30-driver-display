@@ -82,11 +82,11 @@ def activate():
     active = saved = 0
     available = start_failed = has_presented = False
     outcome = None
-    if not bundle.KEY.is_file() or not slots.DEVICE.is_symlink():
+    if not bundle.KEY.is_file():
         return
     try:
-        # The early HDMI launcher can start before the data mount.
-        deadline = time.monotonic() + 3
+        # The early HDMI launcher can start before the boot volume mounts.
+        deadline = time.monotonic() + 6
         while not slots.mounted():
             if time.monotonic() >= deadline:
                 return

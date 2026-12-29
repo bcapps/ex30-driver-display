@@ -1,7 +1,6 @@
 """One signed dashboard. Never trust filenames, commands or keys from the car."""
 import json
 import struct
-import sys
 from pathlib import Path
 
 APP = Path(__file__).resolve().parent
@@ -35,19 +34,6 @@ def verify(data):
     except InvalidSignature as error:
         raise ValueError("Invalid dashboard signature") from error
     return build
-
-
-def read_dashboard(path):
-    try:
-        with path.open("rb") as package:
-            data = package.read(LIMIT + 1)
-    except FileNotFoundError:
-        return 0, b""
-    try:
-        return verify(data), data
-    except ValueError as error:
-        print("Ignoring invalid dashboard:", error, file=sys.stderr)
-        return 0, b""
 
 
 def pack(key, build):
