@@ -49,18 +49,54 @@ def rim(body):
     return loft(radial(body, y, x, z, np.arange(0, 361, 4)))
 
 
+def flank(body, edge, hand):
+    # Turn the sampling direction sideways at the end of the camera crown.
+    # Follow the lower return as far as the measured seam, leaving the base open.
+    outline = edge[:103, [0, 2]]
+    base = np.array(
+        [
+            outline[-1],
+            [39, -17.2],
+            [42, -18.5],
+            [46, -20.2],
+            [49.5, -18.75],
+            [53.3, -14.6],
+            [56.8, -11.1],
+            [59, -9],
+            [60, -5],
+            outline[0],
+        ]
+    )
+    lower = np.linspace(base[:-1], base[1:], 7, endpoint=False, axis=1).reshape(-1, 2)
+    ring = np.vstack([outline[:-1], lower, outline[0]])
+    x, z = np.linspace(ring, [47, -3], 42, axis=1).transpose(2, 0, 1)
+    origin = np.stack(np.broadcast_arrays(x, 100 * hand, z), axis=-1)
+    direction = np.broadcast_to([0, -hand, 0], origin.shape)
+    side = origin + measure(body, origin, direction)[:, :, None] * direction
+    side[: len(outline), 0] = edge[: len(outline)]
+    side[-1, 0] = edge[0]
+    assert (side[:, :, 1] * hand > 65).all()
+    return loft(side)
+
+
 def cover(body):
-    y = np.arange(-82, 83, 2)
+    y = np.arange(-70, 71, 2)
     z = 11 - 11 * (y / 83) ** 4
     crown = radial(body, y, np.full_like(y, 46), z, np.arange(-9, 136, 2))
     # The support ledge curves away from the crown. Measure from above the
     # feet along the final 135° section line to include both contact patches.
-    end = -26 + np.maximum(abs(y) - 60, 0) * 0.85
+    end = -24 + np.maximum(abs(y) - 60, 0) * 0.65
     u = np.linspace(46 + z, end, 65, axis=1)[:, 1:]
     origin = np.stack(np.broadcast_arrays(u - 70, y[:, None], 70), axis=-1)
     direction = np.broadcast_to([1, 0, -1], origin.shape) / np.sqrt(2)
     ledge = origin + measure(body, origin, direction)[:, :, None] * direction
-    return loft(np.concatenate([crown, ledge], axis=1))
+    top = np.concatenate([crown, ledge], axis=1)
+    result = tm.util.concatenate(
+        [loft(top), flank(body, top[0], -1), flank(body, top[-1], 1)]
+    )
+    result.process(validate=True)
+    assert result.edges_unique_length.max() < 6, "Sampling crossed an open edge"
+    return result
 
 
 def lip(body):

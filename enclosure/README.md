@@ -10,13 +10,11 @@ The 7.9-inch display leans **3° toward the windshield**. The top sits **3.99 mm
 
 ## Check the fit
 
-On a Mac, double-click **EX30 Viewer** in this folder to open Safari. On other platforms, open the downloaded `two-feet/EX30-fit.html` in a browser. It starts on **Driver** at **3°**. Adjust eye height to check the wheel rim against PARK, or select **Case** and **Cable** to see the closest gaps. [Viewer and cardboard instructions](two-feet/README.md)
-
-Each foot includes a **2 mm liner** where it meets the camera cover. Any adhesive counts toward that total. Stacking tape on top of the full liner would change the fit. The cardboard feet include this layer.
+On a Mac, double-click **EX30 Viewer** to open Safari. Elsewhere, download and open [EX30-fit.html](two-feet/EX30-fit.html). It starts on **Driver**. Pick **Original**, **Extended** or **Contoured**, then open **Mount** to see the feet and slide the parts apart. **STEP file** saves the assembly for the selected mount and tilt. [Viewer and cardboard instructions](two-feet/README.md)
 
 The [rear housing](viewer/views/3/back.png) has two banks of six recessed louvers. Each 30 × 3 mm channel slopes down 45° toward the outside. The 5.5 mm deep grille blocks a straight-on view of the electronics. Cooling and water resistance have not been tested.
 
-This is a bench prototype. The feet locate the display without securing it. The scan covers one column position. Retention, driver monitoring, airbag clearance and steering travel remain unverified. [Volvo airbag guidance](https://www.volvocars.com/us/support/car/ex30/article/47d2c97fd33effd3c0a8cc3718c999b7-dc8d1323d325cb39c0a8cc3741ba679c-8664b2fa77a7e089c0a8296870d1a409/47d2c97fd33effd3c0a8cc3718c999b7-bbd2d0ead3267338c0a8cc37502ab65b-8664b2fa77a7e089c0a8296870d1a409/47d2c97fd33effd3c0a8cc3718c999b7-15e4092ad326b207c0a8cc374ca398b0-8664b2fa77a7e089c0a8296870d1a409/)
+Use these prototypes for bench and parked fit checks only. The scan covers one column position. Retention, driver monitoring, airbag clearance and steering travel remain unverified. [Volvo airbag guidance](https://www.volvocars.com/us/support/car/ex30/article/47d2c97fd33effd3c0a8cc3718c999b7-dc8d1323d325cb39c0a8cc3741ba679c-8664b2fa77a7e089c0a8296870d1a409/47d2c97fd33effd3c0a8cc3718c999b7-bbd2d0ead3267338c0a8cc37502ab65b-8664b2fa77a7e089c0a8296870d1a409/47d2c97fd33effd3c0a8cc3718c999b7-15e4092ad326b207c0a8cc374ca398b0-8664b2fa77a7e089c0a8296870d1a409/)
 
 ## Fit in the scan
 
@@ -38,10 +36,28 @@ The [visibility check](checks/hidden_pixels.csv) uses a centered viewpoint 650 m
 
 ## CAD and prints
 
-The [assembly](cad/Display_in_EX30.step) and [viewer download](two-feet/EX30-3.step) are identical. Import the assembly and original EX30.stl in millimeters with automatic centering off. The center dash lip is at (802.2726261, -365.5, 818.03067891) in the scan. Local X points toward the driver, Y right and Z up. [Individual STEP parts](cad) use display coordinates.
+The [main assembly](cad/Display_in_EX30.step) uses the original feet. Import the assembly and original EX30.stl in millimeters with automatic centering off. The center dash lip is at (802.2726261, -365.5, 818.03067891) in the scan. Local X points toward the driver, Y right and Z up. [Individual STEP parts](cad) use display coordinates.
 
 The six DXFs show side sections through the center (C), foot centers (D and E), power lead (P), closest case corner (T) and first vertical contact (V). The cardboard uses section T for the right foot so that the same rib also checks the closest corner.
 
-Print the [housing](print/Housing.stl), [two shoes](print/Shoe_pair.3mf) and [two liners](print/Liner_pair.3mf) at 100%. The paired files contain the same parts as the individual STLs. Each side uses an M3 × 12 flanged button screw and an M3 nylon lock nut. The [desk replica](print/Car_profile.stl) reproduces the contact area. Support the model by hand.
+### One housing, three mounts
+
+Print the [housing](print/Housing.stl) once. Use millimeters at 100% scale. Each 3MF contains a left and a right part, also available as [individual STLs](print). Use a rigid material for the housing and feet and a compliant material for the liners, inserts and side pads. Check supports under the curved arms and keep the nut pockets clear.
+
+| Assembly | Rigid parts | Dry fit | With adhesive |
+|---|---|---|---|
+| [Original](two-feet/EX30-3.step) | [Shoes](print/Shoe_pair.3mf) | [Liners](print/Liner_pair.3mf) | [Inserts](print/Insert_pair.3mf) |
+| [Extended](two-feet/EX30-3-extended.step) | [Longer feet](print/Extended_pair.3mf) | [Longer liners](print/Liner_extended_pair.3mf) | [Longer inserts](print/Insert_extended_pair.3mf) |
+| [Contoured](two-feet/EX30-3-contoured.step) | [Cradle halves](print/Cradle_pair.3mf) | [Liners](print/Liner_pair.3mf) + [side pads](print/Side_pad_pair.3mf) | [Inserts](print/Insert_pair.3mf) + [side pads](print/Side_pad_pair.3mf) |
+
+**Choose one stack under each foot.** The assembled STEP and cardboard allow 2 mm total. Use the full 2 mm liner for a dry fit. For an adhesive test, replace it with a 1.6 mm insert and 0.20 mm double-sided film on each curved face. Adding tape to a full liner raises the screen. Verify the actual thickness, bonding and removal on a sample first.
+
+The extended footprint measures 28 × 12.5 mm in plan instead of 28 × 9.25 mm. Original and contoured share a footprint. One pair of loose liners can serve both during dry fits. Print a separate pair of inserts for each bonded mount.
+
+### Bench assembly
+
+1. Keep left and right as seen from the driver’s seat. Each mount takes two M3 × 12 flanged button screws and two M3 nylon lock nuts (5.5 mm across flats, 4 mm high). Load the nuts into the tops of the feet with the nylon collars toward the center.
+2. For **Contoured**, attach each side pad to the inside of its printed arm only. Leave its camera-facing surface bare. Slide a third lock nut into the open end of the left crossbar, collar down. Bring the halves together from the sides, seat the right tongue in the left channel and fit a third M3 × 12 screw from above with a 2 mm hex key. The screw joins the halves. It does not pull the feet down. Stop if the joint needs force or the cover flexes.
+3. Lower the housing onto both keys, guide the power lead past the crossbar if present and install the two side screws from the outside. Check for rocking and cable contact while supporting the display by hand. The [desk replica](print/Car_profile.stl) checks the seats under the feet only. It omits the sides where the cradle wraps around.
 
 [Rear view](viewer/views/3/back.png) · [Foot and cable detail](viewer/views/3/shoes.png) · [Build and verification instructions](two-feet/source/README.md)

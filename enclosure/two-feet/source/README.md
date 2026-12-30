@@ -1,10 +1,10 @@
 # Rebuild the EX30 enclosure
 
-Run the commands from the [enclosure directory](../../). The [placement table](../../source/layout.py) sets the 3° default and the 0°, 6° and 10° comparisons. All four have two lined feet and the same lower rim height.
+Run the commands from the [enclosure directory](../../). The [placement table](../../source/layout.py) sets the 3° default and the 0°, 6° and 10° comparisons. Each position has Original, Extended and Contoured mounts. All use one housing and the same lower rim height.
 
 ## Build the selected assembly and print files
 
-Use Python 3.12. The CAD builder reloads the STEP and checks 34 groups, 118 solids and all 561 group pairs for overlap. The print builder reads the individual STEP exports. The cardboard generator uses the saved sections and checks the actual PDF face, four ribs and eight slots.
+Use Python 3.12. The CAD builder reloads each assembly and checks every group pair for overlap. Original and Extended have 34 groups and 118 solids each. Contoured has 38 groups and 122 solids. The print builder checks closed volumes against individual STEP parts and reopens the paired 3MFs. The cardboard generator uses the saved sections and checks the actual PDF face, four ribs and eight slots.
 
 ```sh
 python3.12 -m venv build/venv
@@ -15,7 +15,7 @@ python source/print_parts.py
 python source/cardboard.py
 ```
 
-CAD and print outputs go to `build/cad` and `build/print`. The cardboard command updates both copies of the one-page PDF and the assembly guide.
+CAD and print outputs go to `build/cad` and `build/print`. The assembled liners represent the entire 2 mm contact layer. The separate tape inserts leave 0.20 mm on each curved face. The cardboard command updates both copies of the one-page PDF and the assembly guide.
 
 ## Check the fit and update the sections
 
@@ -26,9 +26,11 @@ export SCAN="/path/to/EX30.stl"
 export PYTHONPATH="$PWD/source"
 python -m pip install -r source/requirements-checks.txt
 python source/verify.py "$SCAN" build/cad/Display_in_EX30.step
+python source/verify.py "$SCAN" build/cad/EX30-3-extended.step
+python source/verify.py "$SCAN" build/cad/EX30-3-contoured.step
 ```
 
-For a full rebuild, run each placement in a separate process. The 3° assembly in `cad` and the viewer download must be identical. The section generator reads the published main assembly and the three comparison STEPs. The 3° sections include the closest corner at rest and the point of first contact when moved vertically.
+For a full rebuild, run each placement in a separate process. The selected Original assembly in `cad` matches its viewer download. The section generator keeps the DXFs and cardboard on Original. The mount checks write the additional viewer layers to `mounts<angle>.json`. The 3° sections include the closest corner at rest and the point of first contact when moved vertically.
 
 ```sh
 for angle in 3 0 6 10
@@ -36,22 +38,22 @@ do
     python two-feet/source/two_feet.py "$angle"
     if [ "$angle" = 3 ]
     then
-        for part in Display_in_EX30 Housing Liner_L Liner_R Shoe_L Shoe_R Straight_plug Drop_lead
-        do
-            cp "build/cad/$part.step" cad/
-        done
+        cp build/cad/Display_in_EX30.step build/cad/Housing.step cad/
+        cp build/cad/Straight_plug.step build/cad/Drop_lead.step cad/
+        cp build/cad/*_[LR].step cad/
     fi
     python two-feet/source/check_fit.py "$angle" "$SCAN"
     python source/sections.py "$SCAN" "$angle"
 done
 python source/print_parts.py
+cp build/print/*.stl build/print/*.3mf print/
 python source/cardboard.py
 python source/verify.py "$SCAN"
 ```
 
 The fit checks probe all 12 louvers in the exported housing. Rays along the sloping passages must clear the rear wall. A straight-on grid of rays must hit the wall before reaching the electronics.
 
-The checks also refresh the gap endpoints and visibility profiles for each model, plus the selected layout’s clearance and hidden-pixel tables. The 2D viewer uses sampled wheel and camera boundaries from −20 to +35 mm relative to the centered eye height. The pixel counts use direct ray tests on all 11 frames.
+All three assemblies are checked against the scan for each tilt. The viewer reuses the common case and cable distances after checking they match within 0.01 mm. Each tilt shares one visibility profile. The 2D viewer uses sampled wheel and camera boundaries from −20 to +35 mm relative to the centered eye height. The pixel counts use direct ray tests on all 11 frames.
 
 ## Build the offline viewer
 
@@ -72,4 +74,4 @@ python source/vehicle.py "$SCAN"
 npm --prefix viewer run build -- --scan
 ```
 
-The shared viewer embeds the 3° PDF and uses relative links for the four STEP downloads. The build copies these files into `build` as well. Keep the original scan and `EX30-scan-fit.html` local. The macOS launcher opens the detailed version in Safari when it is newer than the shared viewer.
+Both viewers embed the original PDF and all twelve compressed STEP assemblies. Each tilt loads one display mesh with switchable mounts. The build copies these files into `build` as well. Keep the original scan and `EX30-scan-fit.html` local. The macOS launcher opens the detailed version in Safari when it is newer than the shared viewer.

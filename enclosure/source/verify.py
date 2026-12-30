@@ -17,6 +17,8 @@ from supports import BACK, LOWER_X, LOWER_Z, tocar, tocase
 from trimesh.ray.ray_pyembree import RayMeshIntersector
 from vehicle import GROUPS, mesh, read_scan
 
+COMMON = ("Rigid", "Lens", "Straight_plug", "Drop_lead")
+
 
 def solid(m):
     model = fcl.BVHModel()
@@ -36,7 +38,8 @@ def gap(a, b):
 def meshes(path):
     """Read the exported parts in the same local coordinate system as the scan."""
     assembly = cq.Assembly.load(str(path))
-    assert len(assembly.children) == 34
+    count = 38 if "Bolt_center" in assembly.objects else 34
+    assert len(assembly.children) == count
     result = {}
     with TemporaryDirectory() as d:
         file = str(Path(d) / "piece.stl")
@@ -46,13 +49,25 @@ def meshes(path):
                 file, tolerance=0.008, angularTolerance=0.07, relative=False
             )
             m = tm.load_mesh(file)
+            m.update_faces(m.nondegenerate_faces() & m.unique_faces())
+            m.remove_unreferenced_vertices()
             m.vertices -= ORIGIN
             result[child.name] = m
     return result
 
 
 def parts(models):
-    bases = ("Straight", "Drop", "Liner", "Shoe")
+    bases = (
+        "Straight",
+        "Drop",
+        "Liner",
+        "Shoe",
+        "Extended",
+        "Cradle",
+        "Side_pad",
+        "Bolt_center",
+        "Nut_center",
+    )
     result = {k: m for k, m in models.items() if k.startswith(bases)}
     body = [m for k, m in models.items() if not k.startswith(bases)]
     return {"Lens": models["Lens"], **result, "Rigid": tm.util.concatenate(body)}
@@ -151,8 +166,7 @@ def check_vents(housing):
     assert blocked(x.ravel(), y.ravel(), 0) == x.size, "Direct view through grille"
 
 
-def measure(scan, models):
-    check_vents(models["Housing"])
+def clearances(scan, models):
     items = parts(models)
     scene = {name: solid(mesh(*scan, name)) for name in GROUPS}
     result = {}
@@ -172,7 +186,11 @@ def measure(scan, models):
         print(name, {k: round(v, 3) for k, v in result[name].items()})
     assert result["Rigid"]["sensor"] > 1
     assert min(part["dash"] for part in result.values()) > 3
-    assert all(result[f"Liner_{side}"]["sensor"] < 0.1 for side in ("L", "R"))
+    liners = [k for k in result if k.startswith("Liner_")]
+    assert len(liners) == 2 and all(result[k]["sensor"] < 0.1 for k in liners)
+    assert all(
+        g["wheel"] > 0 and (k in liners or g["sensor"] > 0) for k, g in result.items()
+    )
     full = solid(tm.util.concatenate([m for k, m in items.items() if k != "Lens"]))
     shifts = {
         name: travel(full, scene["dash"], vec)
@@ -183,6 +201,12 @@ def measure(scan, models):
         ]
     }
     print("Translation until first contact", shifts)
+    return result, points, shifts
+
+
+def measure(scan, models):
+    check_vents(models["Housing"])
+    result, points, shifts = clearances(scan, models)
     rays, pixels, masks = screen(scan)
     assert len(masks) == 11
     sight = []
@@ -200,7 +224,7 @@ def measure(scan, models):
         if dz == 0:
             assert not cover.any()
     print(sight)
-    lens = tocase(items["Lens"].vertices)
+    lens = tocase(models["Lens"].vertices)
     np.testing.assert_allclose(lens.min(0), [-104, -34.9, 0], atol=0.002)
     np.testing.assert_allclose(lens.max(0), [104, 34.9, 1.2], atol=0.002)
     values = {
@@ -232,6 +256,13 @@ def check(vehicle, assembly):
         assert values[name] == saved[name], name
     for name, pair in saved["points"].items():
         np.testing.assert_allclose(values["points"][name], pair, atol=0.01)
+    gaps = values["gaps"]
+    if "Shoe_L" not in gaps:
+        mount = "contoured" if "Cradle_L" in gaps else "extended"
+        variant = saved["mounts"][mount]
+        saved["gaps"] = {k: saved["gaps"][k] for k in COMMON} | variant["gaps"]
+        saved["travel"] = variant["travel"]
+    assert gaps.keys() == saved["gaps"].keys()
     for name, distances in saved["gaps"].items():
         for layer, expected in distances.items():
             assert abs(values["gaps"][name][layer] - expected) < 0.01, (name, layer)
@@ -240,7 +271,7 @@ def check(vehicle, assembly):
     with (ROOT / "checks/hidden_pixels.csv").open() as fp:
         assert list(csv.reader(fp)) == [list(map(str, row)) for row in rows]
     print(
-        f"Verified 24 distances, 3 directions of motion and 11 screens at {len(rows) - 1} centered heights"
+        f"Verified {len(gaps) * len(GROUPS)} distances, 3 directions of motion and 11 screens at {len(rows) - 1} centered heights"
     )
 
 

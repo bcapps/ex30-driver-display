@@ -25,7 +25,7 @@ main{background:#fff;border:1px solid var(--line);border-radius:17px;overflow:hi
 .bar{padding:11px 14px;gap:8px}
 #views{display:flex;gap:2px;flex-wrap:wrap}
 .bar button{font-size:13.5px}
-select{border:1px solid var(--line);padding:8px 26px 8px 11px;max-width:100%;background:white}
+select{border:1px solid var(--line);padding:8px 10px;max-width:100%;background:white}
 .tools{gap:6px}
 .tools button,.action{display:inline-flex;align-items:center;gap:7px}
 svg.icon{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -80,7 +80,8 @@ footer p{padding-left:3px}
  #views{width:100%;overflow-x:auto;flex-wrap:nowrap}
  #views button{font-size:12px;flex:1 0 auto;padding:9px 7px}
  .tools{justify-content:space-between;width:100%}
- .tools button,.tools select{font-size:12.5px}
+ .tools button,.tools select{font-size:12px;padding:7px 5px}
+ .tools{gap:4px}.tools select{min-width:0}
  .layers{width:100%;justify-content:space-between;gap:4px}
  .layers label{font-size:12px;gap:4px}
  #stage{height:clamp(256px,71vw,360px)}
@@ -90,17 +91,19 @@ footer p{padding-left:3px}
  footer{gap:3px;margin:8px 0}footer p{font-size:12px}
  .action{padding:7px 4px}
 }
-#heightControl{display:flex;align-items:center;gap:12px;padding:11px 16px 9px;color:var(--text);font-size:13px;border-bottom:1px solid var(--line)}
-#heightControl input{flex:1;min-width:50px}
-#heightControl output{min-width:56px;text-align:right;font-variant-numeric:tabular-nums}
-@media(max-width:640px){#heightControl{gap:5px;font-size:12px;padding:10px}#views{flex-wrap:wrap}#views button{flex-grow:1}}
+.slider{display:flex;align-items:center;gap:12px;padding:11px 16px 9px;color:var(--text);font-size:13px;border-bottom:1px solid var(--line)}
+.slider input{flex:1;min-width:50px}
+.slider output{min-width:56px;text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:640px){.slider{gap:5px;font-size:12px;padding:10px}#views{flex-wrap:wrap}#views button{flex-grow:1}}
 </style>
 </head>
 <body>
 <header>
 <h1><span>EX30</span> Driver display</h1>
-<div id="angles" class="options" role="group" aria-label="Tilt toward the windshield">
-__ANGLES__
+<div id="mounts" class="options" role="group" aria-label="Mount">
+<button data-mount="original" aria-pressed="true">Original</button>
+<button data-mount="extended">Extended</button>
+<button data-mount="contoured">Contoured</button>
 </div>
 </header>
 <main>
@@ -108,13 +111,14 @@ __ANGLES__
 <div id="views" role="group" aria-label="View">
 <button data-mode="driver" aria-pressed="true">Driver</button>
 <button data-mode="front">Assembly</button>
+<button data-mode="foot">Mount</button>
 <button data-mode="section">Side</button>
 <button data-mode="gap">Gap</button>
-<button data-mode="foot">Foot</button>
 <button data-mode="power">Cable</button>
 <button data-mode="corner">Case</button>
 </div>
 <div class="tools">
+<select id="angles" aria-label="Tilt toward the windshield">__ANGLES__</select>
 <select id="frame" aria-label="Display example"></select>
 <button id="reset"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M3.5 11a8.5 8.5 0 1 1 2.7 7.3M3.5 4v7h7"/></svg>Reset view</button>
 </div>
@@ -124,10 +128,15 @@ __ANGLES__
 <svg id="diagram" hidden viewBox="-84 -102 165 146"></svg>
 <span role="status" id="status">Loading 3D…</span>
 </div>
-<div id="heightControl">
+<div id="heightControl" class="slider">
 <label for="height">Eye height vs. estimate</label>
 <input type="range" aria-label="Eye height vs. estimate in millimeters" id="height" min="-20" max="35" step="1" value="0">
 <output id="heightValue" for="height">0 mm</output>
+</div>
+<div id="spreadControl" class="slider" hidden>
+<label for="spread">Assembled</label>
+<input type="range" id="spread" min="0" max="100" value="0" aria-label="Separate mount parts">
+<label for="spread">Separated</label>
 </div>
 <div class="band">
 <div class="layers" id="toggles">
@@ -140,13 +149,14 @@ __ANGLES__
 </div>
 <div id="info" hidden>
 <section>
-<h2>At rest</h2>
+<h2>Assembled at rest</h2>
 <dl>
 <div class="row"><dt>Bottom edge above dash lip</dt><dd id="z"></dd></div>
 <div class="row"><dt>Top setback</dt><dd id="top"></dd></div>
 <div class="row"><dt>Case to camera cover</dt><dd id="gap"></dd></div>
 <div class="row"><dt>Glass to camera cover</dt><dd id="glass"></dd></div>
 <div class="row"><dt>Case to dash</dt><dd id="body"></dd></div>
+<div class="row"><dt>Mount to wheel</dt><dd id="mountGap"></dd></div>
 <div class="row"><dt>Cable to dash</dt><dd id="lead"></dd></div>
 </dl>
 </section>
@@ -156,19 +166,20 @@ __ANGLES__
 <input type="range" id="amount" min="0" max="9" step=".1" value="0">
 <p id="shiftNote" aria-live="polite"></p>
 <p>Simulated straight travel with a fixed cable shape. The scan captures one column position.</p>
-<p>The two lined feet rest on the camera cover. They do not secure the display.</p>
+<p>The 2 mm under each foot includes any tape. Retention is untested.</p>
 </section>
 </div>
 </main>
 <footer>
 <p>2024 Ultra __REFERENCE__ · Parked fit check only</p>
 <div class="row">
-<a class="action" id="paper" href="data:application/pdf;base64,__PDF__" download="EX30-cardboard.pdf"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6m0 8h3v-7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v7h3m0-3h12v7H6zm11-3h1"/></svg>Cardboard PDF</a>
+<a class="action" id="paper" title="Original mount at the default tilt" href="data:application/pdf;base64,__PDF__" download="EX30-cardboard.pdf"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6m0 8h3v-7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v7h3m0-3h12v7H6zm11-3h1"/></svg>Cardboard PDF</a>
 <a class="action" id="step" href="EX30-__DEFAULT__.step" download><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>STEP file</a>
 </div>
 </footer>
 <script id="data" type="application/json">__DATA__</script>
 __MESHES__
+__STEPS__
 <script id="car" type="text/plain">__CAR__</script>
 <script>__SCRIPT__</script>
 </body></html>

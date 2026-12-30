@@ -12,6 +12,7 @@ import numpy as np
 from design import POWER_X, POWER_Y, POWER_Z
 from layout import ACTIVE, HALF_HEIGHT, POSITIONS
 from numpy.polynomial.chebyshev import chebder, chebval2d
+from OCP.gp import gp_Trsf
 
 source = Path(__file__).resolve().parent
 coefficients = json.loads((source / "shroud.json").read_text())
@@ -26,6 +27,13 @@ angle = math.radians(BACK)
 co, si = math.cos(angle), math.sin(angle)
 R = np.array([[0, -si, -co], [-1, 0, 0], [0, co, -si]])
 u = np.array([LOWER_X, 0, LOWER_Z]) + R @ [0, HALF_HEIGHT, 1]
+
+
+def placement(origin=(0, 0, 0)):
+    """Move a display-coordinate solid into the local or full scan frame."""
+    transform = gp_Trsf()
+    transform.SetValues(*np.column_stack([R, u + origin]).ravel())
+    return cq.Location(transform)
 
 
 def tocase(q):
@@ -75,36 +83,44 @@ def depth(x, y):
 
 
 @lru_cache(None)
-def build_blank():
+def build_blank(extended):
     tenon = cq.importers.importStep(str(source / "Socket_key.step")).val()
     top = wire(-51.7, 32.5, 60.5, 2.40, 15.50)
 
-    def shaft(y):
-        return wire(y, 32.5, 60.5, depth(18.5, y), depth(9.25, y))
+    def shaft(y, lo=9.25, hi=18.5):
+        return wire(y, 32.5, 60.5, depth(hi, y), depth(lo, y))
 
-    solid = cq.Solid.makeLoft([top, shaft(-54.6), shaft(-95)], ruled=True)
+    sections = [top, shaft(-54.6)]
+    if extended:
+        # Flare below the socket, keeping the tenon and clamping face unchanged.
+        sections.extend([shaft(-56.5), shaft(-61.5, 7.5, 20), shaft(-95, 7.5, 20)])
+    else:
+        sections.append(shaft(-95))
+    solid = cq.Solid.makeLoft(sections, ruled=True)
     return tenon.fuse(solid).clean()
 
 
-def riser(hand):
-    blank = build_blank()
+LINER = 2.0
+FILM = 0.2
+
+
+def foot(hand, extended=False):
+    """Return the shoe, complete liner envelope and optional tape-ready insert."""
+    blank = build_blank(extended)
     if hand == 1:
         blank = blank.mirror("YZ")
-    cs = blank.split(contour(hand, 2.0)).Solids()
-    assert len(cs) == 2, len(cs)
-    part = max(cs, key=lambda s: s.Center().y)
-    return part
 
+    def split(part, offset):
+        halves = part.split(contour(hand, offset)).Solids()
+        assert len(halves) == 2
+        return sorted(halves, key=lambda s: s.Center().y)
 
-def liner(hand):
-    # Explicit removable witness layer from the upper face of the scan replica to the shoe.
-    raw = build_blank()
-    if hand == 1:
-        raw = raw.mirror("YZ")
-    bottom = min(raw.split(contour(hand, 2.0)).Solids(), key=lambda s: s.Center().y)
-    sections = bottom.split(contour(hand, 0.0)).Solids()
-    assert len(sections) == 2, len(sections)
-    return max(sections, key=lambda s: s.Center().y)
+    bottom, shoe = split(blank, LINER)
+    _, liner = split(bottom, 0)
+    # The two films replace material on both curved faces, preserving height.
+    inner, _ = split(liner, LINER - FILM)
+    _, insert = split(inner, FILM)
+    return shoe, liner, insert
 
 
 # All dimensions are design limits in mm. No fitted cable part number is assumed.
@@ -141,7 +157,9 @@ def cable():
     tilt = angle
     # Route from the port axis into two mutually tangent arcs ending plumb.
     y -= straight
-    beta = math.acos((math.cos(tilt) + 1 - (offset - straight * math.sin(tilt)) / r) / 2)
+    beta = math.acos(
+        (math.cos(tilt) + 1 - (offset - straight * math.sin(tilt)) / r) / 2
+    )
 
     def first(t):
         return cq.Vector(x, y - r * math.sin(t), z - r * (1 - math.cos(t)))
@@ -155,7 +173,9 @@ def cable():
         )
 
     stop = second(beta)
-    end = stop + cq.Vector(0, -math.cos(tilt), math.sin(tilt)) * (tocar(stop.toTuple())[2] - finish)
+    end = stop + cq.Vector(0, -math.cos(tilt), math.sin(tilt)) * (
+        tocar(stop.toTuple())[2] - finish
+    )
     assert stop.y > end.y
     wire = cq.Wire.assembleEdges(
         [

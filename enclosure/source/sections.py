@@ -41,8 +41,8 @@ def vehicle_cut(scan, y):
     return result
 
 
-def section(models, scan, y):
-    layers = vehicle_cut(scan, y)
+def model_cut(models, y):
+    layers = {}
     for name, part in models.items():
         if not part.bounds[0, 1] < y < part.bounds[1, 1]:
             continue
@@ -58,6 +58,10 @@ def section(models, scan, y):
         if paths:
             layers[name] = paths
     return layers
+
+
+def section(models, scan, y):
+    return vehicle_cut(scan, y) | model_cut(models, y)
 
 
 def dxf(layers, path):

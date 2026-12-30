@@ -14,4 +14,5 @@ layout.ACTIVE = key
 if __name__ == "__main__":
     from build import build
 
-    copyfile(build(), out / f"EX30-{key}.step")
+    for model, path in build().items():
+        copyfile(path, out / f"EX30-{model}.step")

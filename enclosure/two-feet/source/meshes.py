@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import cadquery as cq
 import numpy as np
 import trimesh as tm
-from layout import DEFAULT, ORIGIN, ROOT
+from layout import DEFAULT, MOUNTS, ORIGIN, ROOT, model_key
 from PIL import Image
 
 out = Path(__file__).resolve().parents[1]
@@ -24,6 +24,10 @@ def convert(name, m):
         "LCD": "216b79",
         "Heatsinks": "a1a7b5",
         "Shoe": "0f968a",
+        "Extended": "0f968a",
+        "Cradle": "0f968a",
+        "Side": "b6d891",
+        "Nut": "a1a7b5",
         "Liner": "b6d891",
         "Straight": "e47915",
         "Drop": "f69937",
@@ -43,40 +47,52 @@ def convert(name, m):
 
 
 def main(option):
-    path = out / f"EX30-{option}.step"
-    assembly = cq.Assembly.load(str(path))
-    models = {}
+    scene = tm.Scene()
+    shared = {
+        "Housing",
+        "Lens",
+        "Frame",
+        "HDMI_C",
+        "USB_C",
+        "Pi_ports",
+        "LCD_board",
+        "Pi4B",
+        "Heatsinks",
+        "Backplate",
+        "Straight_plug",
+        "Drop_lead",
+    }
+    # Put one copy of the common geometry in the scene. Switch feet in place.
     with TemporaryDirectory() as d:
         tmp = str(Path(d) / "part.stl")
-        for child in assembly.children:
-            obj = child.obj.located(child.loc)
-            obj.exportStl(tmp, tolerance=0.045, angularTolerance=0.15, relative=False)
-            m = tm.load_mesh(tmp)
-            m.vertices -= ORIGIN
-            models[child.name] = m
-    scene = tm.Scene()
-    for name, m in models.items():
-        if name in [
-            "Housing",
-            "Lens",
-            "Frame",
-            "Bolt_L",
-            "Bolt_R",
-            "HDMI_C",
-            "USB_C",
-            "Pi_ports",
-            "Shoe_L",
-            "Shoe_R",
-            "Liner_L",
-            "Liner_R",
-            "LCD_board",
-            "Pi4B",
-            "Heatsinks",
-            "Backplate",
-            "Straight_plug",
-            "Drop_lead",
-        ]:
-            scene.add_geometry(convert(name, m), node_name=name, geom_name=name)
+        for mount in MOUNTS:
+            path = out / f"EX30-{model_key(option, mount)}.step"
+            assembly = cq.Assembly.load(str(path))
+            for child in assembly.children:
+                name = child.name
+                if name in scene.geometry:
+                    continue
+                if name not in shared and not name.startswith(
+                    (
+                        "Bolt_",
+                        "Nut_",
+                        "Shoe_",
+                        "Liner_",
+                        "Extended_",
+                        "Cradle_",
+                        "Side_pad_",
+                    )
+                ):
+                    continue
+                obj = child.obj.located(child.loc)
+                obj.exportStl(
+                    tmp, tolerance=0.045, angularTolerance=0.15, relative=False
+                )
+                m = tm.load_mesh(tmp)
+                m.update_faces(m.nondegenerate_faces() & m.unique_faces())
+                m.remove_unreferenced_vertices()
+                m.vertices -= ORIGIN
+                scene.add_geometry(convert(name, m), node_name=name, geom_name=name)
     pos = json.loads((out / f"check-{option}.json").read_text())
     angle = np.deg2rad(pos["back_deg"])
     s, c = np.sin(angle), np.cos(angle)
@@ -104,7 +120,7 @@ def main(option):
     scene.add_geometry(screen, node_name="Pixels", geom_name="Pixels")
     scene.export(f"web{option}.glb", include_normals=True)
     saved = tm.load_scene(f"web{option}.glb")
-    assert len(saved.geometry) >= 15 and "Pixels" in saved.geometry
+    assert saved.geometry.keys() == scene.geometry.keys() and len(saved.geometry) == 31
     print(option, sorted(saved.geometry))
 
 

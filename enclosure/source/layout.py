@@ -15,3 +15,9 @@ POSITIONS = {
 ACTIVE = DEFAULT
 HALF_HEIGHT = 38.121
 WIDTH = 214.4706
+
+MOUNTS = ("original", "extended", "contoured")
+
+
+def model_key(angle, mount):
+    return angle if mount == "original" else f"{angle}-{mount}"

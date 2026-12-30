@@ -24,6 +24,46 @@
           80.4393
         ]
       },
+      "Cradle_L.stl": {
+        "faces": 145862,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          96.191,
+          49.5797,
+          41.8751
+        ]
+      },
+      "Cradle_R.stl": {
+        "faces": 141242,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          96.1632,
+          49.5797,
+          41.9502
+        ]
+      },
+      "Extended_L.stl": {
+        "faces": 53084,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          16.5078,
+          42.8564,
+          28.0
+        ]
+      },
+      "Extended_R.stl": {
+        "faces": 53610,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          16.512,
+          42.9292,
+          28.0
+        ]
+      },
       "Housing.stl": {
         "faces": 188852,
         "closed_manifold": true,
@@ -34,14 +74,54 @@
           39.4
         ]
       },
+      "Insert_L.stl": {
+        "faces": 5268,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          28.0,
+          16.2915,
+          9.25
+        ]
+      },
+      "Insert_R.stl": {
+        "faces": 5142,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          28.0,
+          16.1826,
+          9.25
+        ]
+      },
+      "Insert_extended_L.stl": {
+        "faces": 6134,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          28.0,
+          19.8731,
+          12.5
+        ]
+      },
+      "Insert_extended_R.stl": {
+        "faces": 6182,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          28.0,
+          19.8023,
+          12.5
+        ]
+      },
       "Liner_L.stl": {
         "faces": 6106,
         "closed_manifold": true,
         "self_intersections": 0,
         "printed_extents_mm": [
-          10.1146,
-          16.3967,
-          28.0
+          28.0,
+          16.8942,
+          9.25
         ]
       },
       "Liner_R.stl": {
@@ -49,9 +129,29 @@
         "closed_manifold": true,
         "self_intersections": 0,
         "printed_extents_mm": [
-          10.1094,
-          16.2886,
-          28.0
+          28.0,
+          16.7864,
+          9.25
+        ]
+      },
+      "Liner_extended_L.stl": {
+        "faces": 7090,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          28.0,
+          20.5546,
+          12.5
+        ]
+      },
+      "Liner_extended_R.stl": {
+        "faces": 6972,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          28.0,
+          20.4917,
+          12.5
         ]
       },
       "Shoe_L.stl": {
@@ -74,6 +174,46 @@
           28.0
         ]
       },
+      "Side_pad_L.stl": {
+        "faces": 14816,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          20.6334,
+          27.96,
+          13.0964
+        ]
+      },
+      "Side_pad_R.stl": {
+        "faces": 15140,
+        "closed_manifold": true,
+        "self_intersections": 0,
+        "printed_extents_mm": [
+          20.6333,
+          27.96,
+          12.9699
+        ]
+      },
+      "Cradle_pair.3mf": {
+        "parts": 2,
+        "units": "mm"
+      },
+      "Extended_pair.3mf": {
+        "parts": 2,
+        "units": "mm"
+      },
+      "Insert_extended_pair.3mf": {
+        "parts": 2,
+        "units": "mm"
+      },
+      "Insert_pair.3mf": {
+        "parts": 2,
+        "units": "mm"
+      },
+      "Liner_extended_pair.3mf": {
+        "parts": 2,
+        "units": "mm"
+      },
       "Liner_pair.3mf": {
         "parts": 2,
         "units": "mm"
@@ -81,13 +221,11 @@
       "Shoe_pair.3mf": {
         "parts": 2,
         "units": "mm"
+      },
+      "Side_pad_pair.3mf": {
+        "parts": 2,
+        "units": "mm"
       }
-    },
-    "assembly": {
-      "groups": 34,
-      "solids": 118,
-      "tested_group_pairs": 561,
-      "positive_intersections": 0
     },
     "individual_part_abs_volume_delta_mm3": {
       "Housing": 1e-07,
@@ -96,7 +234,15 @@
       "Shoe_L": 0.0,
       "Liner_L": 0.0,
       "Shoe_R": 0.0,
-      "Liner_R": 0.0
+      "Liner_R": 0.0,
+      "Extended_L": 0.0,
+      "Liner_extended_L": 0.0,
+      "Extended_R": 0.0,
+      "Liner_extended_R": 0.0,
+      "Cradle_L": 0.0,
+      "Side_pad_L": 0.0,
+      "Cradle_R": 0.0,
+      "Side_pad_R": 0.0
     },
     "raw_mesh_nearest_mm": {
       "Lens": 2.757201,
@@ -112,6 +258,26 @@
       "diagonal": 2.725022,
       "down": 7.146849,
       "toward_windshield": 4.439993
+    },
+    "mount_assemblies": {
+      "original": {
+        "groups": 34,
+        "solids": 118,
+        "tested_group_pairs": 561,
+        "positive_intersections": 0
+      },
+      "extended": {
+        "groups": 34,
+        "solids": 118,
+        "tested_group_pairs": 561,
+        "positive_intersections": 0
+      },
+      "contoured": {
+        "groups": 38,
+        "solids": 122,
+        "tested_group_pairs": 703,
+        "positive_intersections": 0
+      }
     }
   },
   "viewer": {
@@ -136,6 +302,11 @@
       20,
       25
     ],
-    "frames_per_view": 11
+    "frames_per_view": 11,
+    "mounts": [
+      "original",
+      "extended",
+      "contoured"
+    ]
   }
 }

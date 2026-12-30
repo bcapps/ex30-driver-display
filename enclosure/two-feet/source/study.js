@@ -11,7 +11,7 @@ for(const [k,name] of Object.entries(labels)) el('frame').add(new Option(name,k)
 let surface,flat=false
 const layers=['dash','wheel','sensor']
 const stage=el('stage')
-const colors={Housing:'#344859',Shoe:'#1b9b91',Liner:'#a8ce86',Straight:'#df7824',Drop:'#f39838',Lens:'#559db1',Pi4B:'#298661',LCD:'#499c96',Frame:'#8396a4'}
+const colors={Housing:'#344859',Shoe:'#1b9b91',Extended:'#1b9b91',Cradle:'#1b9b91',Side:'#a8ce86',Liner:'#a8ce86',Straight:'#df7824',Drop:'#f39838',Lens:'#559db1',Pi4B:'#298661',LCD:'#499c96',Frame:'#8396a4'}
 const modes={
   section:['C',[365,84,65],[0,34,13],201,139,'Driver on left'],
   gap:['C',[129,11,19],[0,10,24],66,45,'Case to camera cover'],
@@ -21,19 +21,26 @@ const modes={
   front:['C',[146,186,397],[0,37,20],298,202,'Assembly'],
   driver:['C',[0,340.6,650],[0,51,22],323,191,'Driver']
 }
-let mode='driver',angle=el('angles').querySelector('[aria-pressed=true]').dataset.angle,cam,control,scene,renderer,car,models,ready=false,caps,queued=false
+let mode='driver',mount='original',angle=el('angles').value,cam,control,scene,renderer,car,models,ready=false,caps,queued=false
+const variant=()=>data[angle].variants[mount]
+const mountParts=new Set(Object.values(data[angle].variants).flatMap(v=>v.parts))
+const included=name=>!mountParts.has(name)||variant().parts.includes(name)
+const mountView=()=>mode==='foot'&&!el('cut').checked
+const preset=()=>mountView()?['E',[77,124,-230],[0,0,31],260,133]:modes[mode]
 const backPlane=new T.Plane(new T.Vector3(1,0,0),0)
 const station=()=>data[angle].stations[modes[mode][0]]
 const plane=new T.Plane(new T.Vector3(-1,0,0),0)
 const list=value=>[...el(value).querySelectorAll('button')]
 function select(){
-    for(const b of list('angles'))b.setAttribute('aria-pressed',b.dataset.angle===angle)
+    for(const b of list('mounts'))b.setAttribute('aria-pressed',b.dataset.mount===mount)
     for(const b of list('views'))b.setAttribute('aria-pressed',b.dataset.mode===mode)
     const m=data[angle]
+    text('mountGap',variant().wheel.toFixed(2)+' mm')
     text('top',m.setback.toFixed(2)+' mm')
     for(const key of ['z','gap','glass','body','lead'])text(key,m[key].toFixed(2)+' mm')
     el('heightControl').hidden=mode!=='driver'
-    el('step').href='EX30-'+angle+'.step'
+    el('spreadControl').hidden=flat||!mountView()
+    el('step').href='EX30-'+variant().id+'.step'
     el('frame').hidden=!['driver','front'].includes(mode)
 }
 function showScreen(){
@@ -77,7 +84,7 @@ function illustration(){
     const key=modes[mode][0]
     let faces=''
     for(const [name,paths] of Object.entries(sections[angle][key])){
-        if(name==='Pixels')continue
+        if(name==='Pixels'||!included(name))continue
         const skin=name==='camera'||name==='dash'
         const edge=skin?'#465969':'#254251'
         const fill=skin?'none':(colors[name.split('_')[0]]||'#b8c9ce')
@@ -99,7 +106,7 @@ function resize(){
     const w=stage.clientWidth,h=stage.clientHeight
     if(!w||!h)return
     renderer.setSize(w,h,false)
-    const [,p,t,width,height]=modes[mode]
+    const [,p,t,width,height]=preset()
     cam.aspect=w/h
     const d=Math.hypot(...p.map((v,i)=>v-t[i]))
     cam.fov=T.MathUtils.radToDeg(2*Math.atan(Math.max(height,width/cam.aspect)/(2*d)))
@@ -109,7 +116,7 @@ function resize(){
 function shift(){
     const axis=el('axis').value,amount=+el('amount').value
     const both=axis==='both'
-    const reach=data[angle][axis]
+    const reach=variant()[axis]
     const units=both?' mm per axis':' mm'
     text('shiftLabel',both?'Each direction':'Shift')
     text('movement',amount.toFixed(1)+' mm')
@@ -147,7 +154,7 @@ function capSlice(){
     plane.constant=x+.025
     backPlane.constant=3-x
     for(const [name,loops] of Object.entries(sections[angle][key])){
-        if(name==='Pixels')continue
+        if(name==='Pixels'||!included(name))continue
         for(const loop of loops){
             const scanned=name==='dash'||name==='camera'
             let part
@@ -187,6 +194,32 @@ function capSlice(){
         caps.add(mark)
     }
 }
+function showMount(){
+    const isolated=mountView()
+    const spread=isolated?Number(el('spread').value)/100:0
+    const open=Math.max(0,(spread-.35)/.65)
+    for(const obj of models[angle].children){
+        const name=obj.name
+        const sideHardware=/^(Bolt|Nut)_[LR]$/.test(name)
+        obj.visible=included(name)&&(!isolated||mountParts.has(name)||sideHardware)
+        if(!obj.visible)continue
+        const sign=name.endsWith('_L')?-1:1
+        // Positions are local to the GLB, which uses meters.
+        let dx=0,dy=0
+        if(name==='Bolt_center')dy=34*spread
+        else if(name==='Nut_center')dy=6*open
+        else if(sideHardware||mountParts.has(name)){
+            dx=sign*24*spread
+            dy=10*open
+            if(name.startsWith('Side_pad_'))dx=sign*12*spread
+            if(name.startsWith('Liner_'))dx=dy=0
+            if(name.startsWith('Nut_'))dy+=12*spread
+            if(name.startsWith('Bolt_'))dx+=sign*20*spread
+        }
+        obj.position.set(dx/1000,dy/1000,0)
+    }
+    paint()
+}
 function refresh(){
     select()
     if(flat){
@@ -201,6 +234,7 @@ function refresh(){
     if(!ready)return
     const cut=el('cut').checked
     for(const [a,o] of Object.entries(models))o.visible=a===angle
+    showMount()
     for(const key of layers)car.getObjectByName(key).visible=el(key).checked
     renderer.clippingPlanes=cut?(['corner','power'].includes(mode)?[plane,backPlane]:[plane]):[]
     caps.visible=cut
@@ -213,11 +247,15 @@ function refresh(){
 function choose(name){
     mode=name
     el('wheel').checked=name==='driver'
-    el('cut').checked=!['front','driver'].includes(name)
-    el('dash').checked=el('sensor').checked=true
+    el('cut').checked=!['front','driver','foot'].includes(name)
+    el('dash').checked=name!=='foot'
+    el('sensor').checked=true
+    frameView()
+}
+function frameView(){
     if(ready){
-        const [,p,t]=modes[name]
-        if(name==='corner'){
+        const [,p,t]=preset()
+        if(mode==='corner'){
             t[0]=station()
             p[0]=t[0]+230
         }
@@ -229,11 +267,25 @@ function choose(name){
     }
     refresh()
 }
-async function read(id){
+async function unpack(id){
     const raw=el(id).textContent.trim()
     const packet=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(raw):Uint8Array.from(atob(raw),c=>c.charCodeAt(0))
-    const buf=await new Response(new Blob([packet]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()
-    const model=(await new GLTFLoader().parseAsync(buf,'')).scene
+    return new Response(new Blob([packet]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()
+}
+// Local STEP links can open as plain text. Save the exact selected assembly as a file.
+el('step').onclick=async event=>{
+    if(!window.DecompressionStream)return
+    event.preventDefault()
+    const id=variant().id
+    const file=new Blob([await unpack('step-'+id)],{type:'application/octet-stream'})
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(file)
+    link.download='EX30-'+id+'.step'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+async function read(id){
+    const model=(await new GLTFLoader().parseAsync(await unpack(id),'')).scene
     model.scale.setScalar(1000)
     return model
 }
@@ -280,9 +332,15 @@ function fallback(){
     el('views').querySelector('[data-mode="front"]').hidden=true
     choose(mode==='front'?'driver':mode)
 }
-for(const b of list('angles'))b.onclick=()=>{
+for(const b of list('mounts'))b.onclick=()=>{
+    mount=b.dataset.mount
+    if(ready)capSlice()
+    refresh()
+}
+el('spread').oninput=()=>{if(ready)showMount()}
+el('angles').onchange=()=>{
     const old=station()
-    angle=b.dataset.angle
+    angle=el('angles').value
     if(ready&&mode==='corner'&&old!==station()){
         const dx=station()-old
         cam.position.x+=dx
@@ -293,7 +351,8 @@ for(const b of list('angles'))b.onclick=()=>{
     refresh()
 }
 for(const b of list('views'))b.onclick=()=>choose(b.dataset.mode)
-for(const k of [...layers,'cut'])el(k).onchange=refresh
+for(const k of layers)el(k).onchange=refresh
+el('cut').onchange=()=>mode==='foot'?frameView():refresh()
 function updateHeight(){
     const change=Number(el('height').value)
     text('heightValue',(change>0?'+':'')+change+' mm')
@@ -309,6 +368,7 @@ function updateHeight(){
 el('height').oninput=updateHeight
 el('height').value=0
 el('reset').onclick=()=>{
+    el('spread').value=0
     el('height').value=0
     updateHeight()
     el('amount').value=0
@@ -328,6 +388,7 @@ el('details').ontoggle=()=>{
     }
 }
 el('details').open=false
+el('spread').value=0
 el('amount').value=0
 el('frame').value='park'
 choose('driver')
