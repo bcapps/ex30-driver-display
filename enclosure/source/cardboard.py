@@ -1,4 +1,4 @@
-"""Generate and check the two tab-and-slot sheets and the on-screen guide."""
+"""Generate and check the tab-and-slot sheet and the on-screen guide."""
 
 import sys
 from runpy import run_path

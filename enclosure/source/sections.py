@@ -1,4 +1,4 @@
-"""Cut the display STEP and registered vehicle at the five cardboard stations."""
+"""Cut the display and scan at the feet, center, lead and closest case corner."""
 
 import json
 import sys
@@ -12,7 +12,6 @@ from layout import DEFAULT, ROOT
 from vehicle import read_scan
 from verify import meshes
 
-STATIONS = {"D": -46.5, "C": 0, "P": 21.4, "T": 32.56, "E": 46.5}
 COLORS = {
     "dash": 8,
     "camera": 5,
@@ -86,7 +85,11 @@ if __name__ == "__main__":
         ROOT / "cad/Display_in_EX30.step" if active else kit / f"EX30-{key}.step"
     )
     cuts = {}
-    for code, y in STATIONS.items():
+    stations = json.loads((kit / f"check-{key}.json").read_text())["stations"]
+    if active:
+        # The first contact straight down is inboard of the closest corner at rest.
+        stations["V"] = 32.56
+    for code, y in stations.items():
         layers = section(models, scan, y)
         if active:
             dxf(layers, ROOT / f"cad/Section_{code}.dxf")

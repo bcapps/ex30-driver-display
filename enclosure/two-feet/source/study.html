@@ -90,16 +90,17 @@ footer p{padding-left:3px}
  footer{gap:3px;margin:8px 0}footer p{font-size:12px}
  .action{padding:7px 4px}
 }
+#heightControl{display:flex;align-items:center;gap:12px;padding:11px 16px 9px;color:var(--text);font-size:13px;border-bottom:1px solid var(--line)}
+#heightControl input{flex:1;min-width:50px}
+#heightControl output{min-width:56px;text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:640px){#heightControl{gap:5px;font-size:12px;padding:10px}#views{flex-wrap:wrap}#views button{flex-grow:1}}
 </style>
 </head>
 <body>
 <header>
 <h1><span>EX30</span> Driver display</h1>
 <div id="angles" class="options" role="group" aria-label="Tilt toward the windshield">
-<button data-angle="3">3°</button>
-<button data-angle="8">8°</button>
-<button data-angle="10">10°</button>
-<button data-angle="10-high" aria-pressed="true">10° +1 mm</button>
+__ANGLES__
 </div>
 </header>
 <main>
@@ -111,6 +112,7 @@ footer p{padding-left:3px}
 <button data-mode="gap">Gap</button>
 <button data-mode="foot">Foot</button>
 <button data-mode="power">Cable</button>
+<button data-mode="corner">Case</button>
 </div>
 <div class="tools">
 <select id="frame" aria-label="Display example"></select>
@@ -121,6 +123,11 @@ footer p{padding-left:3px}
 <div id="flat" hidden><canvas width="1280" height="400" aria-label="Screen visibility through the steering wheel"></canvas></div>
 <svg id="diagram" hidden viewBox="-84 -102 165 146"></svg>
 <span role="status" id="status">Loading 3D…</span>
+</div>
+<div id="heightControl">
+<label for="height">Eye height vs. estimate</label>
+<input type="range" aria-label="Eye height vs. estimate in millimeters" id="height" min="-20" max="35" step="1" value="0">
+<output id="heightValue" for="height">0 mm</output>
 </div>
 <div class="band">
 <div class="layers" id="toggles">
@@ -144,9 +151,9 @@ footer p{padding-left:3px}
 </dl>
 </section>
 <section class="panel">
-<div class="row"><h2>Column movement</h2><select id="axis" aria-label="Direction"><option value="down">Down</option><option value="in">Toward dash</option><option value="both">Down + in</option></select></div>
+<div class="row"><h2>Simulated column movement</h2><select id="axis" aria-label="Direction"><option value="down">Down</option><option value="in">Toward dash</option><option value="both">Down + in</option></select></div>
 <div class="row"><label id="shiftLabel" for="amount">Shift</label><output id="movement" for="amount"></output></div>
-<input type="range" id="amount" min="0" max="6" step=".1" value="0">
+<input type="range" id="amount" min="0" max="9" step=".1" value="0">
 <p id="shiftNote" aria-live="polite"></p>
 <p>Simulated straight travel with a fixed cable shape. The scan captures one column position.</p>
 <p>The two lined feet rest on the camera cover. They do not secure the display.</p>
@@ -156,15 +163,12 @@ footer p{padding-left:3px}
 <footer>
 <p>2024 Ultra __REFERENCE__ · Parked fit check only</p>
 <div class="row">
-<a class="action" id="paper" href="EX30-cardboard.pdf" target="_blank" rel="noopener"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6m0 8h3v-7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v7h3m0-3h12v7H6zm11-3h1"/></svg>Cardboard PDF</a>
-<a class="action" id="step" href="EX30-10-high.step" download><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>STEP file</a>
+<a class="action" id="paper" href="data:application/pdf;base64,__PDF__" download="EX30-cardboard.pdf"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6m0 8h3v-7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v7h3m0-3h12v7H6zm11-3h1"/></svg>Cardboard PDF</a>
+<a class="action" id="step" href="EX30-__DEFAULT__.step" download><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>STEP file</a>
 </div>
 </footer>
 <script id="data" type="application/json">__DATA__</script>
-<script id="base" type="text/plain">__BASE__</script>
-<script id="eight" type="text/plain">__EIGHT__</script>
-<script id="ten" type="text/plain">__TEN__</script>
-<script id="high" type="text/plain">__HIGH__</script>
+__MESHES__
 <script id="car" type="text/plain">__CAR__</script>
 <script>__SCRIPT__</script>
 </body></html>

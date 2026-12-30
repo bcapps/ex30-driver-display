@@ -1,66 +1,54 @@
+"""Read the final PDF back and check the outlines and slot locations in mm."""
+
 import pymupdf
-from ribs import TABS, out
-from ribs import tabbed as form
+from layout import HALF_HEIGHT, WIDTH
+from ribs import CARD, RIBS, TAB_LENGTH, TABS, out, pose, tabbed
 from shapely import Polygon
 from shapely.affinity import rotate, translate
 
-letter = {"C": "C", "P": "P", "R": "E", "T": "T", "L": "D"}
-variant = {"8°": "8", "10°": "10", "10° +1 mm": "10-high"}
+mm = 25.4 / 72
 
 
 def zero(g):
     return translate(g, -g.bounds[0], -g.bounds[1])
 
 
-found = []
-for i, page in enumerate(pymupdf.open(out / "EX30-cardboard.pdf")):
-    texts = [
-        s
-        for b in page.get_text("dict")["blocks"]
-        if "lines" in b
-        for l in b["lines"]
-        for s in l["spans"]
-    ]
-    for path in page.get_drawings():
-        box = path["rect"]
-        if not (
-            40 < min(box.width, box.height) * 25.4 / 72 < 41
-            and max(box.width, box.height) * 25.4 / 72 > 75
-        ):
-            continue
-        pts = [
-            (line[1].x * 25.4 / 72, -line[1].y * 25.4 / 72)
-            for line in path["items"]
-            if line[0] == "l"
-        ]
-        cut = zero(Polygon(pts))
-        names = [s["text"].strip() for s in texts if pymupdf.Rect(s["bbox"]) in box]
-        code = next(letter[k] for k in names if k in letter)
-        option = next(variant[k] for k in names if k in variant)
-        assert (option == "10-high") == (i == 0)
-        src = form(option, code)
-        hd = min(
-            cut.hausdorff_distance(zero(rotate(src, t, origin=(0, 0))))
-            for t in (-90, 0, 90, 180)
-        )
-        found.append((option, code))
-        print("Sheet", i + 1, "variation", option, code, round(hd, 6))
-        assert hd < 0.001, (option, code, hd)
-    slots = []
-    for drawing in page.get_drawings():
-        r = drawing["rect"]
-        mm = 25.4 / 72
-        if abs(r.width * mm - 0.6) < 0.002 and abs(r.height * mm - 8.4) < 0.002:
+with pymupdf.open(out / "EX30-cardboard.pdf") as pdf:
+    assert len(pdf) == 1
+    page = pdf[0]
+    assert page.rect.width == 792 and page.rect.height == 612
+    drawings = page.get_drawings()
+    (face,) = [p["rect"] for p in drawings if abs(p["rect"].width * mm - WIDTH) < 0.001]
+    assert abs(face.height * mm - 2 * HALF_HEIGHT) < 0.001
+    slots, found = [], []
+    for path in drawings:
+        rect = path["rect"]
+        if abs(rect.width * mm - CARD) < 0.002 and abs(rect.height * mm - 8.4) < 0.002:
             slots.append(
                 (
-                    round(((r.x0 + r.x1) - page.rect.width) * mm / 2, 2),
-                    round((page.rect.height - r.y1) * mm - 120.3, 2),
+                    round((rect.x0 + rect.x1 - face.x0 - face.x1) * mm / 2, 2),
+                    round((face.y1 - rect.y1) * mm, 2),
                 )
             )
-    expected = [(d, lo - 0.2) for d in (-46.5, 0, 21.4, 32.56, 46.5) for lo, _ in TABS]
-    assert sorted(slots) == ([] if i else expected), slots
-assert i == 1
-assert sorted(found) == sorted(
-    (v, k) for v in variant.values() for k in letter.values()
-)
-print("All 15 final cuts and 10 slots match")
+        if not (rect.width * mm > 75 and 40 < rect.height * mm < 50):
+            continue
+        (tag,) = [w[4] for w in page.get_text("words", clip=rect) if w[4] in RIBS]
+        cut = zero(
+            Polygon(
+                [
+                    (line[1].x * mm, -line[1].y * mm)
+                    for line in path["items"]
+                    if line[0] == "l"
+                ]
+            )
+        )
+        expected = zero(rotate(tabbed(tag), 90, origin=(0, 0)))
+        assert cut.hausdorff_distance(expected) < 0.001, tag
+        assert abs(tabbed(tag).bounds[0] - (CARD - TAB_LENGTH)) < 0.001
+        found.append(tag)
+    assert sorted(found) == sorted(RIBS)
+    expected = sorted(
+        (pose["stations"][k], lo - 0.2) for k, _ in RIBS.values() for lo, _ in TABS
+    )
+    assert sorted(slots) == expected, slots
+    print("Verified the face,", len(found), "ribs and", len(slots), "slots")

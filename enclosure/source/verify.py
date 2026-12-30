@@ -97,6 +97,25 @@ def hidden(rays, targets, height=0):
     return covered
 
 
+def profiles(rays):
+    """Sample the visible top and bottom pixel rows for the 2D viewer."""
+    x = np.linspace(-95.54, 95.54, 193)
+    result = {}
+    for height in range(-20, 36):
+        inner = np.zeros((2, len(x)))
+        outer = np.broadcast_to([[30.2], [-30.2]], inner.shape)
+        for _ in range(10):
+            mid = (inner + outer) / 2
+            face = np.column_stack(
+                (-np.tile(x, 2), mid.ravel(), np.full(mid.size, -0.012))
+            )
+            mask = hidden(rays, tocar(face), height).reshape(mid.shape)
+            outer = np.where(mask, mid, outer)
+            inner = np.where(mask, inner, mid)
+        result[height] = np.rint(200 - inner * 400 / 60.4).astype(int).tolist()
+    return result
+
+
 def travel(ob, target, direction, stop=25):
     # Translate the whole assembly against the fixed dash. Use the shortest distance
     # as a lower bound on every step to avoid skipping thin surfaces.
@@ -114,9 +133,19 @@ def measure(scan, models):
     items = parts(models)
     scene = {name: solid(mesh(*scan, name)) for name in GROUPS}
     result = {}
+    points = {}
     for name, part in items.items():
         obj = solid(part)
         result[name] = {key: gap(obj, ob) for key, ob in scene.items()}
+        if name in ("Rigid", "Drop_lead"):
+            nearest = fcl.DistanceResult()
+            fcl.distance(
+                obj,
+                scene["dash"],
+                fcl.DistanceRequest(enable_nearest_points=True),
+                nearest,
+            )
+            points[name] = np.array(nearest.nearest_points).round(4).tolist()
         print(name, {k: round(v, 3) for k, v in result[name].items()})
     assert result["Rigid"]["sensor"] > 1
     assert min(part["dash"] for part in result.values()) > 3
@@ -135,7 +164,7 @@ def measure(scan, models):
     assert len(masks) == 11
     sight = []
     counts = []
-    for dz in (-10, 0, 2, 5, 10):
+    for dz in (-10, 0, 5, 10, 15, 20, 25):
         cover = hidden(rays, pixels, dz)
         counts.append([dz, *(int((m & cover).sum()) for m in masks.values())])
         sight.append(
@@ -156,17 +185,30 @@ def measure(scan, models):
         "rim_x": LOWER_X,
         "rim_z": LOWER_Z,
         "gaps": result,
+        "points": points,
+        "stations": {
+            "D": -46.5,
+            "C": 0,
+            "P": 21.4,
+            "T": round(points["Rigid"][0][1], 2),
+            "E": 46.5,
+        },
         "travel": shifts,
         "sightlines": sight,
     }
-    return values, [["relative_eye_height_mm", *masks], *counts]
+    return values, [["relative_eye_height_mm", *masks], *counts], profiles(rays)
 
 
 def check(vehicle, assembly):
-    values, rows = measure(read_scan(vehicle), meshes(assembly))
+    values, rows, edges = measure(read_scan(vehicle), meshes(assembly))
     saved = json.loads((ROOT / f"two-feet/check-{DEFAULT}.json").read_text())
-    for name in ("back_deg", "rim_x", "rim_z", "sightlines"):
+    masks = json.loads((ROOT / "two-feet/source/visibility.json").read_text())[DEFAULT]
+    for height, outline in edges.items():
+        np.testing.assert_allclose(outline, masks[str(height)], atol=1)
+    for name in ("back_deg", "rim_x", "rim_z", "sightlines", "stations"):
         assert values[name] == saved[name], name
+    for name, pair in saved["points"].items():
+        np.testing.assert_allclose(values["points"][name], pair, atol=0.01)
     for name, distances in saved["gaps"].items():
         for layer, expected in distances.items():
             assert abs(values["gaps"][name][layer] - expected) < 0.01, (name, layer)
@@ -175,7 +217,7 @@ def check(vehicle, assembly):
     with (ROOT / "checks/hidden_pixels.csv").open() as fp:
         assert list(csv.reader(fp)) == [list(map(str, row)) for row in rows]
     print(
-        "Verified 24 distances, 3 directions of motion and 11 screens at 5 centered heights"
+        f"Verified 24 distances, 3 directions of motion and 11 screens at {len(rows) - 1} centered heights"
     )
 
 

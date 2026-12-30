@@ -4,7 +4,7 @@ A small instrument panel for the Volvo EX30. A read-only Android Automotive app 
 
 ![Night driving view with speed in the center, range and battery on the left, and gear and power on the right](docs/live-mph.png)
 
-[Setup guide](SETUP.md) · [Day and night previews](docs/driving-states.png) · [Charging states](docs/parked-charge-states.png) · [Vehicle signals](ex30-companion-aaos/docs/properties.md)
+[Setup guide](SETUP.md) · [Display enclosure](enclosure/) · [Day and night previews](docs/driving-states.png) · [Charging states](docs/parked-charge-states.png) · [Vehicle signals](ex30-companion-aaos/docs/properties.md)
 
 ## Connect the display
 

@@ -1,0 +1,122 @@
+{
+  "back_deg": 0,
+  "rim_x": 25.2,
+  "rim_z": 13.5,
+  "gaps": {
+    "Lens": {
+      "dash": 20.37566940777758,
+      "wheel": 71.1312255859375,
+      "sensor": 2.5003961173926226
+    },
+    "Straight_plug": {
+      "dash": 7.6345534138023465,
+      "wheel": 88.910908118184,
+      "sensor": 19.24442403740132
+    },
+    "Drop_lead": {
+      "dash": 3.8848814908325067,
+      "wheel": 83.08377582724569,
+      "sensor": 5.710760842703585
+    },
+    "Shoe_L": {
+      "dash": 6.6810766449001395,
+      "wheel": 76.1848808566053,
+      "sensor": 1.9614565529927606
+    },
+    "Liner_L": {
+      "dash": 22.089009722322977,
+      "wheel": 78.79159948332685,
+      "sensor": 0.0
+    },
+    "Shoe_R": {
+      "dash": 5.058052294977459,
+      "wheel": 75.96165838642655,
+      "sensor": 1.9475483220373204
+    },
+    "Liner_R": {
+      "dash": 22.379120544307987,
+      "wheel": 78.71650423948661,
+      "sensor": 0.0
+    },
+    "Rigid": {
+      "dash": 3.8876362199995533,
+      "wheel": 70.2413367808701,
+      "sensor": 1.148512357156686
+    }
+  },
+  "points": {
+    "Drop_lead": [
+      [
+        3.5022,
+        21.5221,
+        3.2561
+      ],
+      [
+        0.2203,
+        21.727,
+        1.1874
+      ]
+    ],
+    "Rigid": [
+      [
+        6.8632,
+        57.8982,
+        1.9473
+      ],
+      [
+        3.3164,
+        58.3241,
+        0.4134
+      ]
+    ]
+  },
+  "stations": {
+    "D": -46.5,
+    "C": 0,
+    "P": 21.4,
+    "T": 57.9,
+    "E": 46.5
+  },
+  "travel": {
+    "diagonal": 2.849363230106596,
+    "down": 8.83306531755675,
+    "toward_windshield": 4.622981195905293
+  },
+  "sightlines": [
+    {
+      "height": -10,
+      "union_hidden": 0,
+      "park_hidden": 0
+    },
+    {
+      "height": 0,
+      "union_hidden": 0,
+      "park_hidden": 0
+    },
+    {
+      "height": 5,
+      "union_hidden": 0,
+      "park_hidden": 0
+    },
+    {
+      "height": 10,
+      "union_hidden": 0,
+      "park_hidden": 0
+    },
+    {
+      "height": 15,
+      "union_hidden": 0,
+      "park_hidden": 0
+    },
+    {
+      "height": 20,
+      "union_hidden": 0,
+      "park_hidden": 0
+    },
+    {
+      "height": 25,
+      "union_hidden": 21,
+      "park_hidden": 21
+    }
+  ]
+}

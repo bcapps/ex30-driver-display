@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../../../two-feet"
+viewer=EX30-fit.html
+if [ EX30-scan-fit.html -nt "$viewer" ]; then
+    viewer=EX30-scan-fit.html
+fi
+exec /usr/bin/open -a Safari "$PWD/$viewer"

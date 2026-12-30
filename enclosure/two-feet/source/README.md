@@ -1,10 +1,10 @@
 # Rebuild the EX30 enclosure
 
-Run these commands from the [enclosure directory](../../). The [10° +1 mm placement](../../source/layout.py) drives the housing assembly, feet, liners and cable. The kit also includes two comparison assemblies and a 3° viewer reference.
+Run the commands from the [enclosure directory](../../). The [placement table](../../source/layout.py) sets the 3° default and the 0°, 6° and 10° comparisons. All four have two lined feet and the same lower rim height.
 
-## CAD and cardboard
+## Build the selected assembly and print files
 
-Use Python 3.12. The build reloads the STEP, validates 34 groups and 118 solids, and checks all 561 group pairs for overlap. The print builder reads those STEP files and checks the resulting STL and 3MF files.
+Use Python 3.12. The CAD builder reloads the STEP and checks 34 groups, 118 solids and all 561 group pairs for overlap. The print builder reads the individual STEP exports. The cardboard generator uses the saved sections and checks the actual PDF face, four ribs and eight slots.
 
 ```sh
 python3.12 -m venv build/venv
@@ -15,48 +15,59 @@ python source/print_parts.py
 python source/cardboard.py
 ```
 
-The generated CAD and prints are in `build/cad` and `build/print`. The cardboard command uses saved sections. It updates the PDF in both locations, checks all 15 rib outlines and ten slots, then draws the assembly guide. Page 1 contains the raised set.
+CAD and print outputs go to `build/cad` and `build/print`. The cardboard command updates both copies of the one-page PDF and the assembly guide.
 
-## Verify against the scan
+## Check the fit and update the sections
 
-Use the matching 2024 Ultra scan. The reader checks the [file fingerprint](../../checks/verification.json). The following verifies a fresh build against the saved measurements, then regenerates the five DXFs and the section curves from the published assembly.
+Supply the original 2024 Ultra scan. Its [fingerprint](../../checks/verification.json) must match the reference. Verify the new assembly against the saved measurements before publishing it.
 
 ```sh
 export SCAN="/path/to/EX30.stl"
+export PYTHONPATH="$PWD/source"
 python -m pip install -r source/requirements-checks.txt
 python source/verify.py "$SCAN" build/cad/Display_in_EX30.step
-python source/sections.py "$SCAN"
 ```
 
-To rebuild a comparison, run it in its own process so the parts use the correct transform. This example updates the regular 10° assembly. Use `8` for the 8° comparison.
+For a full rebuild, run each placement in a separate process. The 3° assembly in `cad` and the viewer download must be identical. The section generator reads the published main assembly and the three comparison STEPs. The 3° sections include the closest corner at rest and the point of first contact when moved vertically.
 
 ```sh
-export PYTHONPATH="$PWD/source"
-python two-feet/source/two_feet.py 10
-python two-feet/source/check_fit.py 10 "$SCAN"
-python source/sections.py "$SCAN" 10
+for angle in 3 0 6 10
+do
+    python two-feet/source/two_feet.py "$angle"
+    if [ "$angle" = 3 ]
+    then
+        for part in Display_in_EX30 Housing Liner_L Liner_R Shoe_L Shoe_R Straight_plug Drop_lead
+        do
+            cp "build/cad/$part.step" cad/
+        done
+    fi
+    python two-feet/source/check_fit.py "$angle" "$SCAN"
+    python source/sections.py "$SCAN" "$angle"
+done
+python source/print_parts.py
+python source/cardboard.py
+python source/verify.py "$SCAN"
 ```
 
-The static sightline masks in `visibility.json` describe these exact poses. Recalculate them if the placements or viewpoint change. The detailed scan stays local.
+The fit checks refresh the gap endpoints and visibility profiles for each model, plus the selected layout’s clearance and hidden-pixel tables. The 2D viewer uses sampled wheel and camera boundaries from −20 to +35 mm relative to the centered eye height. The pixel counts use direct ray tests on all 11 frames.
 
-## Offline viewer
+## Build the offline viewer
 
-With Node and npm installed, a UI rebuild can reuse the meshes embedded in the checked-in HTML.
+A UI-only rebuild reuses the display meshes and simplified car surfaces embedded in the checked-in HTML.
 
 ```sh
 npm --prefix viewer ci
 npm --prefix viewer run build
 ```
 
-To refresh the meshes from the three STEP assemblies and the scan, run these commands in the same Python environment.
+To regenerate the meshes and build both viewers, use the Python environment and scan path above.
 
 ```sh
-export PYTHONPATH="$PWD/source"
-(cd two-feet/source && python meshes.py 10-high 10 8)
+(cd two-feet/source && python meshes.py 3 0 6 10)
 python two-feet/source/fit_surfaces.py "$SCAN"
 npm --prefix viewer run build
 python source/vehicle.py "$SCAN"
 npm --prefix viewer run build -- --scan
 ```
 
-The HTML and its sibling downloads are in `two-feet` and `build`. The repo viewer uses simplified reference surfaces. The local `EX30-scan-fit.html` embeds the detailed scan layers and is excluded from Git.
+The shared viewer embeds the 3° PDF and uses relative links for the four STEP downloads. The build copies these files into `build` as well. Keep the original scan and `EX30-scan-fit.html` local. The macOS launcher opens the detailed version in Safari when it is newer than the shared viewer.

@@ -44,6 +44,39 @@
       "sensor": 1.017080875016618
     }
   },
+  "points": {
+    "Drop_lead": [
+      [
+        3.1851,
+        21.4611,
+        2.284
+      ],
+      [
+        0.3906,
+        21.6237,
+        0.8664
+      ]
+    ],
+    "Rigid": [
+      [
+        -6.786,
+        32.5617,
+        8.0975
+      ],
+      [
+        -7.747,
+        32.6046,
+        5.188
+      ]
+    ]
+  },
+  "stations": {
+    "D": -46.5,
+    "C": 0,
+    "P": 21.4,
+    "T": 32.56,
+    "E": 46.5
+  },
   "travel": {
     "diagonal": 2.382061809369092,
     "down": 3.2440439788140587,
@@ -61,11 +94,6 @@
       "park_hidden": 0
     },
     {
-      "height": 2,
-      "union_hidden": 0,
-      "park_hidden": 0
-    },
-    {
       "height": 5,
       "union_hidden": 0,
       "park_hidden": 0
@@ -74,6 +102,21 @@
       "height": 10,
       "union_hidden": 0,
       "park_hidden": 0
+    },
+    {
+      "height": 15,
+      "union_hidden": 63,
+      "park_hidden": 63
+    },
+    {
+      "height": 20,
+      "union_hidden": 330,
+      "park_hidden": 298
+    },
+    {
+      "height": 25,
+      "union_hidden": 844,
+      "park_hidden": 517
     }
   ]
 }
