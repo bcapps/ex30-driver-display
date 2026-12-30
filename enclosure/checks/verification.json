@@ -25,7 +25,7 @@
         ]
       },
       "Housing.stl": {
-        "faces": 222776,
+        "faces": 188852,
         "closed_manifold": true,
         "self_intersections": 0,
         "printed_extents_mm": [
@@ -90,7 +90,7 @@
       "positive_intersections": 0
     },
     "individual_part_abs_volume_delta_mm3": {
-      "Housing": 0.0,
+      "Housing": 1e-07,
       "Straight_plug": 0.0,
       "Drop_lead": 0.0,
       "Shoe_L": 0.0,

@@ -14,6 +14,8 @@ On a Mac, double-click **EX30 Viewer** in this folder to open Safari. On other p
 
 Each foot includes a **2 mm liner** where it meets the camera cover. Any adhesive counts toward that total. Stacking tape on top of the full liner would change the fit. The cardboard feet include this layer.
 
+The [rear housing](viewer/views/3/back.png) has two banks of six recessed louvers. Each 30 × 3 mm channel slopes down 45° toward the outside. The 5.5 mm deep grille blocks a straight-on view of the electronics. Cooling and water resistance have not been tested.
+
 This is a bench prototype. The feet locate the display without securing it. The scan covers one column position. Retention, driver monitoring, airbag clearance and steering travel remain unverified. [Volvo airbag guidance](https://www.volvocars.com/us/support/car/ex30/article/47d2c97fd33effd3c0a8cc3718c999b7-dc8d1323d325cb39c0a8cc3741ba679c-8664b2fa77a7e089c0a8296870d1a409/47d2c97fd33effd3c0a8cc3718c999b7-bbd2d0ead3267338c0a8cc37502ab65b-8664b2fa77a7e089c0a8296870d1a409/47d2c97fd33effd3c0a8cc3718c999b7-15e4092ad326b207c0a8cc374ca398b0-8664b2fa77a7e089c0a8296870d1a409/)
 
 ## Fit in the scan

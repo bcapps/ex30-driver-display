@@ -10,6 +10,7 @@ import cadquery as cq
 import fcl
 import numpy as np
 import trimesh as tm
+from design import CROWN, VENT_DEPTH, VENT_ROWS
 from layout import DEFAULT, ORIGIN, ROOT
 from PIL import Image
 from supports import BACK, LOWER_X, LOWER_Z, tocar, tocase
@@ -129,7 +130,29 @@ def travel(ob, target, direction, stop=25):
     return None
 
 
+def check_vents(housing):
+    """Probe the exported rear wall in screen coordinates."""
+    assert len(VENT_ROWS) == 6
+    rays = RayMeshIntersector(
+        tm.Trimesh(tocase(housing.vertices), housing.faces, process=False)
+    )
+
+    def blocked(x, y, slope):
+        origins = np.column_stack((x, y - slope, np.full(x.size, CROWN + 1)))
+        directions = np.tile([0, slope, -1], (len(origins), 1))
+        hits, _, _ = rays.intersects_location(origins, directions, multiple_hits=False)
+        return np.count_nonzero(hits[:, 2] >= CROWN - VENT_DEPTH - 0.01)
+
+    # Sample the width of every passage along its 45-degree axis.
+    x, y = np.meshgrid([-30, -16, -2, 2, 16, 30], VENT_ROWS)
+    assert blocked(x.ravel(), y.ravel(), 1) == 0, "Obstructed louver"
+    # The two banks must hide the board when viewed straight through the back.
+    x, y = np.mgrid[-31:31:0.25, -23:23:0.25]
+    assert blocked(x.ravel(), y.ravel(), 0) == x.size, "Direct view through grille"
+
+
 def measure(scan, models):
+    check_vents(models["Housing"])
     items = parts(models)
     scene = {name: solid(mesh(*scan, name)) for name in GROUPS}
     result = {}

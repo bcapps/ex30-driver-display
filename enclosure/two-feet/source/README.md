@@ -49,7 +49,9 @@ python source/cardboard.py
 python source/verify.py "$SCAN"
 ```
 
-The fit checks refresh the gap endpoints and visibility profiles for each model, plus the selected layout’s clearance and hidden-pixel tables. The 2D viewer uses sampled wheel and camera boundaries from −20 to +35 mm relative to the centered eye height. The pixel counts use direct ray tests on all 11 frames.
+The fit checks probe all 12 louvers in the exported housing. Rays along the sloping passages must clear the rear wall. A straight-on grid of rays must hit the wall before reaching the electronics.
+
+The checks also refresh the gap endpoints and visibility profiles for each model, plus the selected layout’s clearance and hidden-pixel tables. The 2D viewer uses sampled wheel and camera boundaries from −20 to +35 mm relative to the centered eye height. The pixel counts use direct ray tests on all 11 frames.
 
 ## Build the offline viewer
 

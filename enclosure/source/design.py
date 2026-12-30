@@ -43,12 +43,8 @@ BOSS_R = 5.85
 WELL_R = 3.75
 BORE_R = 1.75
 LAND = 3.0
-VENT_N = 28
-VENT_P = 3.95
-VENT_W = 2.0
-RIB_CENTER = -9.65
-RIB_WIDTH = 3.85
-VENT_END = 26.7
+VENT_DEPTH = 5.5
+VENT_ROWS = (-20.5, -14.25, -8.0, 8.0, 14.25, 20.5)
 PI_TOP = 19.0  # 35 mm assembled height less the nominal 16 mm USB stack
 POWER_Z = PI_TOP + 1.7
 POWER_X = -21.4
@@ -169,33 +165,24 @@ def basic():
     return cleaned(body.cut(*holes))
 
 
-def vent_layout():
-    # Mirror about the centre. Crossbar below all three heat sinks seen on
-    # this Pi. Shorten slots within reach of the offset fastener towers.
-    for j in range(VENT_N):
-        x = (j - (VENT_N - 1) / 2) * VENT_P
-        ax = abs(x)
-        stop = VENT_END if ax < 39.0 or ax > 52.0 else (22.50 if ax < 44.0 else 21.55)
-        if ax > 48.0:
-            stop = 22.80
-        for low, high in [
-            (-stop, RIB_CENTER - RIB_WIDTH / 2),
-            (RIB_CENTER + RIB_WIDTH / 2, stop),
-        ]:
-            yield x, low, high
-
-
 def vents(s):
+    # Thicken only the inside of each bank. The upper return follows the
+    # rounded shoulder without changing the outer profile.
+    skin = panel_section()
+    returns = [
+        box(-32.5, 32.5, low, high, CROWN - VENT_DEPTH, 37.0, 1.75).intersect(skin)
+        for low, high in ((-23.0, 1.3), (4.9, 29.05))
+    ]
+    body = s.fuse(*returns).clean()
+
+    # Each 30 x 3 mm passage slopes down 45 degrees toward the exterior.
+    # The paired slots leave a continuous 2 mm web along the centerline.
     cutters = []
-    for x, lo, hi in vent_layout():
-        cut = (
-            cq.Workplane("XY", origin=(x, (lo + hi) / 2, 20.0))
-            .slot2D(hi - lo, VENT_W, 90)
-            .extrude(CROWN - 17.0)
-            .val()
-        )
-        cutters.append(cut)
-    return cleaned(s.cut(*cutters))
+    for y in VENT_ROWS:
+        for x in (-16.0, 16.0):
+            plane = cq.Plane(origin=(x, y, CROWN), xDir=(1, 0, 0), normal=(0, -1, 1))
+            cutters.append(cq.Workplane(plane).slot2D(30, 3).extrude(14, both=True).val())
+    return cleaned(body.cut(*cutters))
 
 
 def keyway(top):
@@ -281,6 +268,6 @@ def shades(s):
 
 
 def housing():
-    body = shades(sockets_and_ports(vents(basic())))
+    body = shades(sockets_and_ports(basic()))
     # Relieve the lower apron behind the HDMI opening, clear of both sockets.
-    return cleaned(body.cut(box(-39, 39, -55, -38, 18.3, 44)))
+    return vents(cleaned(body.cut(box(-39, 39, -55, -38, 18.3, 44))))
