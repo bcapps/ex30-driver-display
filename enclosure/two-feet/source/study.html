@@ -3,33 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>EX30 · Driver display</title>
+<title>EX30 Driver Display</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316191d'/%3E%3Cpath fill='white' d='M4 10h10v2H6v3h8v2H6v3h11l3.5-4-5.5-6h3l4 4.4 4-4.4h2.5l-5.3 5.8L29 22h-3l-4.3-4.6-4.1 4.6H4Z'/%3E%3C/svg%3E">
 <style>
+@font-face{font-family:Novum;font-weight:400;src:url(data:font/ttf;base64,__REGULAR__) format("truetype");font-display:swap}
+@font-face{font-family:Novum;font-weight:500;src:url(data:font/ttf;base64,__MEDIUM__) format("truetype");font-display:swap}
 *{box-sizing:border-box}
-:root{font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#152934;background:#f3f5f5;--teal:#006b63;--line:#dbe3e6;--text:#435764}
-body{margin:0 auto;max-width:1510px;padding:clamp(14px,2.8vw,42px);color-scheme:light}
-header,.row,.bar,.options,.band,.layers,footer,.tools,.title{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-header,.bar,.row,.band,footer{justify-content:space-between}
-header{margin-bottom:18px;gap:12px}
-h1,h2,p,dl,dd{margin:0}h1{font-size:clamp(24px,2.25vw,32px);letter-spacing:-.045em;font-weight:620;line-height:1.25}
-h1 span{color:var(--teal);font-weight:700}
+:root{font:16px/1.45 Novum,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#16191d;background:#f5f6f7;--blue:#284f80;--line:#e1e4e7;--text:#40464d}
+body{margin:0 auto;max-width:1700px;padding:clamp(14px,2.5vh,32px) clamp(16px,3.2vw,56px) 0;color-scheme:light}
+header,.row,.bar,.options,.band,.layers,footer,.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header,.bar,.row,footer{justify-content:space-between}
+header{margin-bottom:clamp(14px,2.5vh,32px);gap:12px}
+h1,h2,p,dl,dd{margin:0}
+h1{width:clamp(260px,23vw,344px);max-width:100%}
+h1 svg{display:block;width:100%}
 button,input,select,summary{font:inherit;cursor:pointer}
-button,select,.action,summary{font-size:14px;color:var(--text);background:transparent;font-weight:550;border:0;border-radius:9px;padding:9px 13px;line-height:1.4;white-space:nowrap}
-button:hover,.action:hover,summary:hover{background:#edf3f2}
-button[aria-pressed=true]{background:#203846;color:white}
-.options{padding:4px;border-radius:13px;background:#e0e8e8;gap:2px}
-.options button{min-width:60px;font-variant-numeric:tabular-nums}
-.options button[aria-pressed=true]{color:white;background:var(--teal);box-shadow:0 1px 4px #003b3517}
-button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #008985;outline-offset:2px}
-main{background:#fff;border:1px solid var(--line);border-radius:17px;overflow:hidden;box-shadow:0 4px 15px #16374905}
-.bar{padding:11px 14px;gap:8px}
+button,select,.action,summary{font-size:14px;color:var(--text);background:transparent;font-weight:500;border:0;border-radius:6px;padding:9px 13px;line-height:1.4;white-space:nowrap}
+button:hover,.action:hover,summary:hover,.highlight:hover{background:#f0f3f6}
+.options{padding:4px;border-radius:9px;background:#e6e9ec;gap:2px}
+.options button{min-width:92px;padding:9px 16px}
+.options button[aria-pressed=true]{color:white;background:#24292e;box-shadow:0 1px 4px #182a3b14}
+:focus-visible{outline:3px solid #497aa8;outline-offset:2px}
+main{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 2px 6px #16374905}
+.bar{padding:0 14px;gap:6px}
 #views{display:flex;gap:2px;flex-wrap:wrap}
-.bar button{font-size:13.5px}
-select{border:1px solid var(--line);padding:8px 10px;max-width:100%;background:white}
+#views button{position:relative;padding:19px 13px;border-radius:0}
+#views button[aria-pressed=true]{color:var(--blue)}
+#views button[aria-pressed=true]::after{position:absolute;content:"";inset:auto 10px 0;height:3px;background:var(--blue)}
+select{appearance:none;border:1px solid var(--line);padding:8px 34px 8px 12px;max-width:100%;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23313d48' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center}
 .tools{gap:6px}
 .tools button,.action{display:inline-flex;align-items:center;gap:7px}
 svg.icon{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-#stage{position:relative;height:clamp(375px,calc(100svh - 292px),780px);background:radial-gradient(ellipse at 55% 38%,#f6f9fa,#dbe4eb);overflow:hidden;isolation:isolate}
+#stage{position:relative;height:clamp(340px,calc(95svh - 254px),920px);background:radial-gradient(ellipse at 54% 40%,#f2f4f6,#ced6de);overflow:hidden;isolation:isolate}
 #stage>canvas,#diagram{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 #stage>canvas:active{cursor:grabbing}
 #diagram{cursor:default}
@@ -37,34 +42,39 @@ svg.icon{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;s
 #status:empty{display:none}
 #flat{display:flex;align-items:center;justify-content:center;position:absolute;inset:0}
 #flat canvas{width:88%;max-width:calc((100svh - 312px)*3.2);height:auto;background:#34414a;outline:10px solid #272f36;border-radius:2px}
-.band{padding:9px 15px;gap:8px}
+.band{padding:9px 17px;gap:22px}
+.highlight{position:relative;border:1px solid var(--line);border-radius:6px;display:inline-flex;align-items:center;gap:9px;padding:7px 12px;color:var(--text);font-size:14px;font-weight:500;cursor:pointer}
+.highlight input[type=checkbox]{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.highlight:has(:focus-visible){outline:2px solid var(--blue);outline-offset:2px}
+.highlight:has(:checked){background:#24374c;color:white;border-color:#24374c}
+.swatch{height:14px;width:21px;background:linear-gradient(90deg,#169c91 35%,#b3d78e 35% 66%,#f69937 66%);border-radius:3px}
 .layers{gap:18px}
-.layers label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);cursor:pointer}
-input{accent-color:var(--teal);margin:0}
+.layers label{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--text);cursor:pointer}
+input{accent-color:var(--blue);margin:0}
 input[type=checkbox]{width:15px;height:15px}
 details{position:relative}
-summary{color:var(--teal);list-style:none;padding:8px}
+summary{color:var(--blue);list-style:none;padding:8px}
 summary::-webkit-details-marker{display:none}
 summary::after{display:inline-block;content:"";width:6px;height:6px;border-right:1.5px solid;border-bottom:1.5px solid;transform:rotate(45deg);vertical-align:3px;margin:0 4px 0 11px}
 details[open] summary::after{transform:rotate(225deg);vertical-align:0}
 #details{margin-left:auto}
 #info{border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:clamp(22px,4vw,56px);padding:21px 25px 23px;color:var(--text)}
-h2{font-size:15px;font-weight:620;color:#182d3b;margin-bottom:9px}
+h2{font-size:15px;font-weight:500;color:#182d3b;margin-bottom:9px}
 dl{font-size:13.5px}
 dl .row{padding:5px 0;border-bottom:1px solid #eef2f3}
-dd,output{font-weight:600;font-variant-numeric:tabular-nums;color:#1d3441}
+dd,output{font-weight:500;font-variant-numeric:tabular-nums;color:#1d3441}
 .panel .row{margin-bottom:8px;font-size:14px}
 .panel h2{margin:0}
-.panel select{font-size:13px;padding:6px 9px}
+.panel select{padding-block:6px}
 .panel input{width:100%;display:block;margin:8px 0 13px}
-.panel p{font-size:13px;margin-top:7px}
-#shiftNote{color:var(--teal);font-weight:550}
-footer{margin:11px 0;color:#52646f;font-size:13px}
-.action{color:var(--teal);text-decoration:none;padding:7px 9px;font-size:13px}
+.panel p{font-size:14px;margin-top:7px}
+#shiftNote{color:var(--blue);font-weight:500}
+footer{margin:9px 0;color:#52646f;font-size:13px}
+.action{color:var(--blue);text-decoration:none;padding:7px 9px;font-size:14px}
 footer p{padding-left:3px}
 [hidden]{display:none!important}
-@media(max-width:870px){
- .bar,.band{padding:10px}
+@media(max-width:960px){
+ .bar,.band{padding:10px;gap:10px}
  #stage{height:clamp(340px,52vw,480px)}
  #views button{padding:9px}
  .layers{gap:12px}
@@ -80,7 +90,7 @@ footer p{padding-left:3px}
  #views{width:100%;overflow-x:auto;flex-wrap:nowrap}
  #views button{font-size:12px;flex:1 0 auto;padding:9px 7px}
  .tools{justify-content:space-between;width:100%}
- .tools button,.tools select{font-size:12px;padding:7px 5px}
+ .tools button,.tools select{font-size:13px;padding-block:7px}
  .tools{gap:4px}.tools select{min-width:0}
  .layers{width:100%;justify-content:space-between;gap:4px}
  .layers label{font-size:12px;gap:4px}
@@ -91,7 +101,7 @@ footer p{padding-left:3px}
  footer{gap:3px;margin:8px 0}footer p{font-size:12px}
  .action{padding:7px 4px}
 }
-.slider{display:flex;align-items:center;gap:12px;padding:11px 16px 9px;color:var(--text);font-size:13px;border-bottom:1px solid var(--line)}
+.slider{display:flex;align-items:center;gap:16px;padding:12px 18px;color:var(--text);font-size:14px;border-bottom:1px solid var(--line)}
 .slider input{flex:1;min-width:50px}
 .slider output{min-width:56px;text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:640px){.slider{gap:5px;font-size:12px;padding:10px}#views{flex-wrap:wrap}#views button{flex-grow:1}}
@@ -99,7 +109,7 @@ footer p{padding-left:3px}
 </head>
 <body>
 <header>
-<h1><span>EX30</span> Driver display</h1>
+<h1>__BADGE__</h1>
 <div id="mounts" class="options" role="group" aria-label="Mount">
 <button data-mount="original" aria-pressed="true">Original</button>
 <button data-mount="extended">Extended</button>
@@ -118,7 +128,6 @@ footer p{padding-left:3px}
 <button data-mode="corner">Case</button>
 </div>
 <div class="tools">
-<select id="angles" aria-label="Tilt toward the windshield">__ANGLES__</select>
 <select id="frame" aria-label="Display example"></select>
 <button id="reset"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M3.5 11a8.5 8.5 0 1 1 2.7 7.3M3.5 4v7h7"/></svg>Reset view</button>
 </div>
@@ -129,7 +138,7 @@ footer p{padding-left:3px}
 <span role="status" id="status">Loading 3D…</span>
 </div>
 <div id="heightControl" class="slider">
-<label for="height">Eye height vs. estimate</label>
+<label for="height">Eye height offset</label>
 <input type="range" aria-label="Eye height vs. estimate in millimeters" id="height" min="-20" max="35" step="1" value="0">
 <output id="heightValue" for="height">0 mm</output>
 </div>
@@ -139,6 +148,7 @@ footer p{padding-left:3px}
 <label for="spread">Separated</label>
 </div>
 <div class="band">
+<label class="highlight"><input id="highlight" type="checkbox"><span class="swatch" aria-hidden="true"></span>Highlight parts</label>
 <div class="layers" id="toggles">
 <label><input id="wheel" type="checkbox" checked>Wheel</label>
 <label><input id="sensor" type="checkbox" checked>Camera cover</label>
@@ -173,13 +183,11 @@ footer p{padding-left:3px}
 <footer>
 <p>2024 Ultra __REFERENCE__ · Parked fit check only</p>
 <div class="row">
-<a class="action" id="paper" title="Original mount at the default tilt" href="data:application/pdf;base64,__PDF__" download="EX30-cardboard.pdf"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6m0 8h3v-7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v7h3m0-3h12v7H6zm11-3h1"/></svg>Cardboard PDF</a>
-<a class="action" id="step" href="EX30-__DEFAULT__.step" download><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>STEP file</a>
+<a class="action" id="paper" title="Original mount template" href="data:application/pdf;base64,__PDF__" download="EX30-cardboard.pdf"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6m0 8h3v-7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v7h3m0-3h12v7H6zm11-3h1"/></svg>Cardboard PDF</a>
+<a class="action" id="step" href="EX30-__DEFAULT__.step" download><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5m-9 5v10"/></svg>STEP file</a>
 </div>
 </footer>
 <script id="data" type="application/json">__DATA__</script>
-__MESHES__
-__STEPS__
-<script id="car" type="text/plain">__CAR__</script>
+__ASSETS__
 <script>__SCRIPT__</script>
 </body></html>

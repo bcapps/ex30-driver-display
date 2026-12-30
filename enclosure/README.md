@@ -10,7 +10,7 @@ The 7.9-inch display leans **3° toward the windshield**. The top sits **3.99 mm
 
 ## Check the fit
 
-On a Mac, double-click **EX30 Viewer** to open Safari. Elsewhere, download and open [EX30-fit.html](two-feet/EX30-fit.html). It starts on **Driver**. Pick **Original**, **Extended** or **Contoured**, then open **Mount** to see the feet and slide the parts apart. **STEP file** saves the assembly for the selected mount and tilt. [Viewer and cardboard instructions](two-feet/README.md)
+On a Mac, double-click **EX30 Viewer** to open Safari. Elsewhere, download and open [EX30-fit.html](two-feet/EX30-fit.html). It starts on **Driver**. Pick **Original**, **Extended** or **Contoured**, then open **Mount** to see the feet and slide the parts apart. **Highlight parts** makes it easier to distinguish the feet, pads and cable. **STEP file** saves the assembly for the selected mount. [Viewer and cardboard instructions](two-feet/README.md)
 
 The [rear housing](viewer/views/3/back.png) has two banks of six recessed louvers. Each 30 × 3 mm channel slopes down 45° toward the outside. The 5.5 mm deep grille blocks a straight-on view of the electronics. Cooling and water resistance have not been tested.
 
@@ -18,7 +18,7 @@ Use these prototypes for bench and parked fit checks only. The scan covers one c
 
 ## Fit in the scan
 
-The [side profile](checks/profile.svg) shows the 3° tilt. The housing has a 4.25 mm relief behind the HDMI opening. The power model uses a 14 mm straight plug and a 3.5 mm cable that curves 5.5 mm toward the driver before dropping vertically. Check the actual plug and bend radius separately.
+The [side profile](checks/profile.svg) shows the 3° tilt. The [underside](viewer/views/3/underside.png) encloses the HDMI bridge and tapers up 4.25 mm toward the dash. The [USB-C opening](checks/power.svg) is 16.1 × 10.45 mm with rounded corners. The modeled straight plug measures 12.2 × 6.3 × 14 mm, leaving at least 1.75 mm on each side. Its 3.5 mm cable curves 5.5 mm toward the driver before dropping vertically. Check the actual plug and bend radius on the bench.
 
 | Nearest surfaces | Gap |
 |---|---:|
@@ -55,6 +55,8 @@ Print the [housing](print/Housing.stl) once. Use millimeters at 100% scale. Each
 The extended footprint measures 28 × 12.5 mm in plan instead of 28 × 9.25 mm. Original and contoured share a footprint. One pair of loose liners can serve both during dry fits. Print a separate pair of inserts for each bonded mount.
 
 ### Bench assembly
+
+Connect the HDMI bridge to the display and Pi before fitting them into the housing. Leave power unplugged. Hold the top of the display about 15° out from the housing and guide the lower edge in first. Once the bridge is in its pocket, swing the top into place. Stop if anything catches. Seat the bushings against the posts before fitting the rear screws and washers. Test the USB-C plug straight up from below before attaching the feet.
 
 1. Keep left and right as seen from the driver’s seat. Each mount takes two M3 × 12 flanged button screws and two M3 nylon lock nuts (5.5 mm across flats, 4 mm high). Load the nuts into the tops of the feet with the nylon collars toward the center.
 2. For **Contoured**, attach each side pad to the inside of its printed arm only. Leave its camera-facing surface bare. Slide a third lock nut into the open end of the left crossbar, collar down. Bring the halves together from the sides, seat the right tongue in the left channel and fit a third M3 × 12 screw from above with a 2 mm hex key. The screw joins the halves. It does not pull the feet down. Stop if the joint needs force or the cover flexes.

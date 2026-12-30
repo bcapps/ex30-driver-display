@@ -1,21 +1,19 @@
 import json
 import sys
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import cadquery as cq
 import numpy as np
 import trimesh as tm
 from layout import DEFAULT, MOUNTS, ORIGIN, ROOT, model_key
+from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from PIL import Image
 
 out = Path(__file__).resolve().parents[1]
 
 
 def convert(name, m):
-    m = m.copy()
     m.vertices = m.vertices[:, [1, 2, 0]] * 0.001
-    m = tm.graph.smooth_shade(m, angle=0.55, facet_minarea=None)
     k = name.split("_")[0]
     color = {
         "Housing": "2b333f",
@@ -63,36 +61,34 @@ def main(option):
         "Drop_lead",
     }
     # Put one copy of the common geometry in the scene. Switch feet in place.
-    with TemporaryDirectory() as d:
-        tmp = str(Path(d) / "part.stl")
-        for mount in MOUNTS:
-            path = out / f"EX30-{model_key(option, mount)}.step"
-            assembly = cq.Assembly.load(str(path))
-            for child in assembly.children:
-                name = child.name
-                if name in scene.geometry:
-                    continue
-                if name not in shared and not name.startswith(
-                    (
-                        "Bolt_",
-                        "Nut_",
-                        "Shoe_",
-                        "Liner_",
-                        "Extended_",
-                        "Cradle_",
-                        "Side_pad_",
-                    )
-                ):
-                    continue
-                obj = child.obj.located(child.loc)
-                obj.exportStl(
-                    tmp, tolerance=0.045, angularTolerance=0.15, relative=False
+    for mount in MOUNTS:
+        path = out / f"EX30-{model_key(option, mount)}.step"
+        assembly = cq.Assembly.load(str(path))
+        for child in assembly.children:
+            name = child.name
+            if name in scene.geometry:
+                continue
+            if name not in shared and not name.startswith(
+                (
+                    "Bolt_",
+                    "Nut_",
+                    "Shoe_",
+                    "Liner_",
+                    "Extended_",
+                    "Cradle_",
+                    "Side_pad_",
                 )
-                m = tm.load_mesh(tmp)
-                m.update_faces(m.nondegenerate_faces() & m.unique_faces())
-                m.remove_unreferenced_vertices()
-                m.vertices -= ORIGIN
-                scene.add_geometry(convert(name, m), node_name=name, geom_name=name)
+            ):
+                continue
+            obj = child.obj.located(child.loc)
+            # Preserve STEP face boundaries so flat panels shade independently of their edges.
+            BRepMesh_IncrementalMesh(obj.wrapped, 0.045, False, 0.15, True)
+            vertices, faces = obj.tessellate(0.045, 0.15)
+            m = tm.Trimesh([v.toTuple() for v in vertices], faces, process=False)
+            m.update_faces(m.nondegenerate_faces() & m.unique_faces())
+            m.remove_unreferenced_vertices()
+            m.vertices -= ORIGIN
+            scene.add_geometry(convert(name, m), node_name=name, geom_name=name)
     pos = json.loads((out / f"check-{option}.json").read_text())
     angle = np.deg2rad(pos["back_deg"])
     s, c = np.sin(angle), np.cos(angle)

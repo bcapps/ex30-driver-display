@@ -241,26 +241,45 @@ def feet_socket():
 
 
 def sockets_and_ports(s):
-    # Concealed lower apron. Insert the small HDMI adapter from below.
-    apron = box(-35.65, 35.65, -42.25, -33.5, -0.45, 30.8, 3.2, "Y")
+    # Overlap the sloped shell all the way to the back edge of the apron.
+    apron = box(-35.65, 35.65, -42.25, -31.55, -0.45, 30.8, 3.2, "Y")
     apron = fillet(apron, 1.25, lambda p, e: abs(p.y + 42.25) < 0.001)
-    apron = apron.cut(box(-40.0, 40.0, -36.55, -32.0, -2.0, 12.3))
+    apron = apron.cut(box(-40.0, 40.0, -36.55, -30.0, -2.0, 12.3))
+    apron = apron.cut(box(-40.0, 40.0, -33.5, -30.0, 12.0, 25.5))
+    # Taper under the bridge, leaving room for the curved dash.
+    ramp = (
+        cq.Workplane("YZ")
+        .polyline(
+            [
+                (-42.25, 10.0),
+                (-42.25, 18.3),
+                (-40.2, 25.35),
+                (-38.0, 30.0),
+                (-38, 38),
+                (-56, 38),
+                (-56, 10.0),
+            ]
+        )
+        .close()
+        .extrude(39, both=True)
+        .edges("|X")
+        .fillet(2.0)
+        .val()
+    )
+    apron = cleaned(apron.cut(ramp))
     assembly = s.fuse(apron, *pair(feet_socket()))
-    # The narrow HDMI board and the upright part of the power plug share
-    # the bottom service opening. The transverse flange stays continuous.
-    hdmi = box(-15.75, 10.35, -55.0, -32.0, 8.1, 28.45, 1.6, "Y")
-    entry = box(-30.35, -12.8, -55.0, -32.0, 15.60, 28.45, 1.8, "Y")
-    # Straight to the rear. Open along the full insertion path, with
-    # rounded inside corners. No turn in the flexible section of the cable.
-    notch = box(POWER_X - 7.95, POWER_X + 7.95, -56.0, -37.65, 25.8, 45.0, 1.55, "Z")
-    return cleaned(assembly.cut(hdmi, entry, notch))
+    # Tip the preconnected HDMI bridge into the blind pocket through the front.
+    mouth = box(-14.55, 9.1, -36.45, -30.0, 2.0, 10.0)
+    hdmi = box(-14.55, 9.1, -38.50, -30.0, 7.8, 25.85, 0.95, "X")
+    # Only the USB-C overmold needs a straight path through the floor.
+    entry = box(POWER_X - 8.25, POWER_X + 7.85, -55.0, -30.0, 15.60, 26.05, 1.6, "Y")
+    return cleaned(assembly.cut(hdmi, entry, mouth))
 
 
 def shades(s):
-    # Short returns cut the direct sightline from the glass gap to both grilles.
-    # Stop short of the mounting posts, button caps and power connector.
+    # Leave room for the Pi ports and pin header to swing past the upper shade.
     ledges = [
-        box(-38.0, 62.0, 31.55, 35.65, 12.25, 13.95, 0.75, "Y"),
+        box(-38.0, 31.6, 31.9, 34.95, 19.4, 21.1, 0.75, "Y"),
         box(-38.0, -31.35, -35.65, -31.9, 12.9, 14.6, 0.75, "Y"),
         box(11.4, 62.0, -35.65, -31.9, 12.9, 14.6, 0.75, "Y"),
     ]
@@ -268,6 +287,4 @@ def shades(s):
 
 
 def housing():
-    body = shades(sockets_and_ports(basic()))
-    # Relieve the lower apron behind the HDMI opening, clear of both sockets.
-    return vents(cleaned(body.cut(box(-39, 39, -55, -38, 18.3, 44))))
+    return vents(shades(sockets_and_ports(basic())))

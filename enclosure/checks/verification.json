@@ -65,7 +65,7 @@
         ]
       },
       "Housing.stl": {
-        "faces": 188852,
+        "faces": 188664,
         "closed_manifold": true,
         "self_intersections": 0,
         "printed_extents_mm": [
@@ -256,7 +256,7 @@
     },
     "first_dash_contact_mm": {
       "diagonal": 2.725022,
-      "down": 7.146849,
+      "down": 7.14687,
       "toward_windshield": 4.439993
     },
     "mount_assemblies": {
@@ -283,11 +283,6 @@
   "viewer": {
     "default_view": "driver",
     "default_layout": "3",
-    "comparisons": [
-      "0",
-      "6",
-      "10"
-    ],
     "centered_viewpoint_mm": [
       650,
       0,

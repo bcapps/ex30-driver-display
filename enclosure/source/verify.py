@@ -10,7 +10,7 @@ import cadquery as cq
 import fcl
 import numpy as np
 import trimesh as tm
-from design import CROWN, VENT_DEPTH, VENT_ROWS
+from design import CROWN, GLASS, VENT_DEPTH, VENT_ROWS
 from layout import DEFAULT, ORIGIN, ROOT
 from PIL import Image
 from supports import BACK, LOWER_X, LOWER_Z, tocar, tocase
@@ -18,6 +18,17 @@ from trimesh.ray.ray_pyembree import RayMeshIntersector
 from vehicle import GROUPS, mesh, read_scan
 
 COMMON = ("Rigid", "Lens", "Straight_plug", "Drop_lead")
+SEPARATE = (
+    "Straight",
+    "Drop",
+    "Liner",
+    "Shoe",
+    "Extended",
+    "Cradle",
+    "Side_pad",
+    "Bolt_center",
+    "Nut_center",
+)
 
 
 def solid(m):
@@ -57,20 +68,44 @@ def meshes(path):
 
 
 def parts(models):
-    bases = (
-        "Straight",
-        "Drop",
-        "Liner",
-        "Shoe",
-        "Extended",
-        "Cradle",
-        "Side_pad",
-        "Bolt_center",
-        "Nut_center",
-    )
-    result = {k: m for k, m in models.items() if k.startswith(bases)}
-    body = [m for k, m in models.items() if not k.startswith(bases)]
+    result = {k: m for k, m in models.items() if k.startswith(SEPARATE)}
+    body = [m for k, m in models.items() if k not in result]
     return {"Lens": models["Lens"], **result, "Rigid": tm.util.concatenate(body)}
+
+
+def check_insertion(models):
+    """Test the preassembled display and the separate power plug in case coordinates."""
+
+    def local(m):
+        return solid(tm.Trimesh(tocase(m.vertices), m.faces, process=False))
+
+    case = local(models["Housing"])
+    outside = SEPARATE + ("Housing", "M25_screws", "Washers", "Bolt_", "Nut_")
+    display = local(
+        tm.util.concatenate([m for k, m in models.items() if not k.startswith(outside)])
+    )
+    pivot = [0, -GLASS[1] / 2, 0]
+
+    def check(degrees, offset):
+        pose = tm.transformations.rotation_matrix(
+            -np.deg2rad(degrees), [1, 0, 0], pivot
+        )
+        pose[2, 3] += offset
+        display.setTransform(fcl.Transform(pose[:3, :3], pose[:3, 3]))
+        assert not fcl.collide(
+            display, case, fcl.CollisionRequest(), fcl.CollisionResult()
+        ), (degrees, offset)
+
+    # Lower edge first. At zero the bushings intentionally seat against the posts.
+    for z in np.arange(-42, 0, 0.25):
+        check(15, z)
+    for angle in range(150, 0, -1):
+        check(angle / 10, 0)
+
+    # Sweep the full plug profile from below the housing to the power jack.
+    plug = tocase(models["Straight_plug"].vertices)
+    swept = tm.convex.convex_hull(np.vstack([plug, plug - [0, 24, 0]]))
+    assert gap(solid(swept), case) > 1.7, "USB-C plug clearance"
 
 
 def screen(scan):
@@ -206,6 +241,7 @@ def clearances(scan, models):
 
 def measure(scan, models):
     check_vents(models["Housing"])
+    check_insertion(models)
     result, points, shifts = clearances(scan, models)
     rays, pixels, masks = screen(scan)
     assert len(masks) == 11

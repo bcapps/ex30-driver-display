@@ -33,7 +33,11 @@ def read_scan(path):
     reader.Update()
     data = reader.GetOutput()
     points = vtk_to_numpy(data.GetPoints().GetData()).copy()
-    faces = vtk_to_numpy(data.GetPolys().GetConnectivityArray()).astype(np.int32).reshape(-1, 3)
+    faces = (
+        vtk_to_numpy(data.GetPolys().GetConnectivityArray())
+        .astype(np.int32)
+        .reshape(-1, 3)
+    )
     assert len(faces) == reference["triangles"]
     edges = coo_matrix(
         (np.ones(faces.size, np.uint8), (faces.ravel(), faces[:, [1, 2, 0]].ravel())),
@@ -49,7 +53,10 @@ def mesh(points, faces, labels, name):
     if name == "dash":
         triangles = points[indices]
         indices = indices[
-            ((triangles.max(1) > [-305, -307, -157]) & (triangles.min(1) < [148, 313, 200])).all(1)
+            (
+                (triangles.max(1) > [-305, -307, -157])
+                & (triangles.min(1) < [148, 313, 200])
+            ).all(1)
         ]
     used, local = np.unique(indices.ravel(), return_inverse=True)
     return tm.Trimesh(points[used], local.reshape(-1, 3), process=False)
@@ -58,11 +65,14 @@ def mesh(points, faces, labels, name):
 def write_scene(bodies, out):
     scene = tm.Scene()
     for name, body in bodies.items():
-        color = GROUPS[name][1]
+        layer = name.removesuffix("_infill")
+        color = GROUPS[layer][1]
         # glTF is in meters, with Y up and +Z toward the driver's seat.
         body.vertices = body.vertices[:, [1, 2, 0]] * 0.001
         values = np.array(list(bytes.fromhex(color))) / 255
-        linear = np.where(values < 0.04045, values / 12.92, ((values + 0.055) / 1.055) ** 2.4)
+        linear = np.where(
+            values < 0.04045, values / 12.92, ((values + 0.055) / 1.055) ** 2.4
+        )
         mat = tm.visual.material.PBRMaterial(
             name=name,
             baseColorFactor=[*linear, 1.0],
@@ -71,7 +81,13 @@ def write_scene(bodies, out):
             doubleSided=True,
         )
         body.visual = tm.visual.TextureVisuals(material=mat)
-        scene.add_geometry(body, node_name=name, geom_name=name, metadata={"group": name})
+        scene.add_geometry(
+            body,
+            node_name=name,
+            geom_name=name,
+            metadata={"group": layer},
+            parent_node_name=layer if name != layer else None,
+        )
         print(name, len(body.faces))
     out.parent.mkdir(exist_ok=True)
     scene.export(out, include_normals=True)
@@ -79,8 +95,11 @@ def write_scene(bodies, out):
 
 
 def export(path):
+    from view_shells import finish
+
     scan = read_scan(path)
-    write_scene({name: mesh(*scan, name) for name in GROUPS}, ROOT / "build/vehicle.glb")
+    bodies = {name: mesh(*scan, name) for name in GROUPS}
+    write_scene(finish(bodies), ROOT / "build/vehicle.glb")
 
 
 if __name__ == "__main__":

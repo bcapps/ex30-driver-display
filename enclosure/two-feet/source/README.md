@@ -51,11 +51,11 @@ python source/cardboard.py
 python source/verify.py "$SCAN"
 ```
 
-The fit checks probe all 12 louvers in the exported housing. Rays along the sloping passages must clear the rear wall. A straight-on grid of rays must hit the wall before reaching the electronics.
+The fit checks move the assembled display, Pi and HDMI bridge into the exported housing lower edge first, then swing the top into place. They also check the straight USB-C plug along its insertion path and probe all 12 louvers. Rays along the sloping passages must clear the rear wall. A straight-on grid of rays must hit the wall before reaching the electronics.
 
 All three assemblies are checked against the scan for each tilt. The viewer reuses the common case and cable distances after checking they match within 0.01 mm. Each tilt shares one visibility profile. The 2D viewer uses sampled wheel and camera boundaries from −20 to +35 mm relative to the centered eye height. The pixel counts use direct ray tests on all 11 frames.
 
-## Build the offline viewer
+## Build the viewer
 
 A UI-only rebuild reuses the display meshes and simplified car surfaces embedded in the checked-in HTML.
 
@@ -67,11 +67,15 @@ npm --prefix viewer run build
 To regenerate the meshes and build both viewers, use the Python environment and scan path above.
 
 ```sh
-(cd two-feet/source && python meshes.py 3 0 6 10)
+(cd two-feet/source && python meshes.py)
 python two-feet/source/fit_surfaces.py "$SCAN"
 npm --prefix viewer run build
 python source/vehicle.py "$SCAN"
 npm --prefix viewer run build -- --scan
 ```
 
-Both viewers embed the original PDF and all twelve compressed STEP assemblies. Each tilt loads one display mesh with switchable mounts. The build copies these files into `build` as well. Keep the original scan and `EX30-scan-fit.html` local. The macOS launcher opens the detailed version in Safari when it is newer than the shared viewer.
+The viewer uses one display position and three switchable mounts. Both offline files embed the original PDF and all three matching STEP assemblies. The macOS launcher opens the detailed version in Safari when it is newer than the shared viewer.
+
+For private web hosting, run `npm --prefix viewer run build -- --site` after generating the detailed vehicle. Serve only `build/site/` over HTTPS or localhost. The page loads the two compressed 3D assets together and fetches a STEP assembly only when selected for download. Keep the original scan, detailed HTML and site build out of the shared repository.
+
+The [viewing surfaces](../../source/view_shells.py) finish the sides and lower edge of the dash while leaving the back open to see the feet. The dash and steering column trim panels disappear in cutaways. The fit checks read the original mesh directly.

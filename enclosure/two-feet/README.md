@@ -6,9 +6,11 @@
 
 On macOS, double-click **EX30 Viewer** in the enclosing folder. It opens Safari with the detailed scan if a current local copy exists. Otherwise it opens the shared viewer with simplified wheel, camera and dashboard surfaces. Both use measurements from the original 2024 Ultra scan.
 
-The [offline viewer](EX30-fit.html) opens on **Driver** at 3°. Choose **Original**, **Extended** or **Contoured** without moving the camera. Use **Mount** to separate the parts, or turn on **Cutaway** to see the right foot in the socket. **Case** and **Cable** show the closest gaps. **Fit details** reports the assembled clearances.
+The [offline viewer](EX30-fit.html) opens on **Driver** with the selected screen position fixed. Choose **Original**, **Extended** or **Contoured** without moving the camera. The steering wheel and camera cover are opaque so you can check the sightline. Only the dash is slightly transparent. **Highlight parts** shows the feet in teal, the pads in green and the cable in orange.
 
-**STEP file** saves the selected combination. The viewer includes all 12 assemblies and the original cardboard template. Use the [print table](../README.md#one-housing-three-mounts) for the individual parts at the default tilt.
+Rotate **Assembly** to look through the open back of the dash at the feet. Use **Mount** to separate the parts, or turn on **Cutaway** to see the right foot in the socket. **Case** and **Cable** show the closest gaps. **Fit details** reports the assembled clearances.
+
+**STEP file** saves the assembly for the selected mount. **Cardboard PDF** always uses the original feet. See the [print table](../README.md#one-housing-three-mounts) for individual parts.
 
 ## One-sheet cardboard model for the original feet
 
