@@ -10,6 +10,7 @@ plugins {
 // uploaded signed with this key, Google holds the actual signing key.
 // Without the file, release builds are simply unsigned (debug is unaffected).
 val keystorePropsFile = rootProject.file("keystore.properties")
+val internalChecks = providers.gradleProperty("mediaCheck").orNull == "true"
 val keystoreProps = Properties().apply {
     if (keystorePropsFile.exists()) FileInputStream(keystorePropsFile).use { load(it) }
 }
@@ -22,8 +23,8 @@ android {
         applicationId = "com.bcapps.ex30display"
         minSdk = 32
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.1.13"
+        versionCode = 15
+        versionName = "0.1.14"
     }
 
     signingConfigs {
@@ -38,7 +39,11 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            buildConfigField("boolean", "CHECKS", "true")
+        }
         getByName("release") {
+            buildConfigField("boolean", "CHECKS", internalChecks.toString())
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -56,6 +61,14 @@ android {
     buildFeatures {
         viewBinding = true
         buildConfig = true
+    }
+
+    // Parked checks and the notification listener are opt-in for internal Play builds.
+    sourceSets {
+        getByName("debug").setRoot("src/mediaCheck")
+        if (internalChecks) {
+            getByName("release").setRoot("src/mediaCheck")
+        }
     }
 
     compileOptions {
@@ -91,7 +104,7 @@ dependencies {
 tasks.register("verifyReadOnly") {
     group = "verification"
     description = "Fails build if a vehicle-property write API is referenced in app sources."
-    val srcDir = file("src/main/java")
+    val srcDir = file("src")
     inputs.dir(srcDir)
     doLast {
         val banned = listOf(

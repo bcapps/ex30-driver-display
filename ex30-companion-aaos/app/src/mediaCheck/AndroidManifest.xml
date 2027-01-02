@@ -1,0 +1,48 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.car.permission.CAR_TIRES_3P" />
+
+    <queries>
+        <intent>
+            <action android:name="android.media.browse.MediaBrowserService" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.ACCESSIBILITY_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS" />
+        </intent>
+    </queries>
+
+    <application>
+        <activity
+            android:name=".MediaCheckActivity"
+            android:exported="false"
+            android:theme="@style/SetupTheme">
+            <intent-filter>
+                <action android:name="com.ex30companion.MEDIA_CHECK" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".NotificationCheckActivity"
+            android:exported="false"
+            android:theme="@style/SetupTheme">
+            <intent-filter>
+                <action android:name="com.ex30companion.NOTIFICATION_CHECK" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".CheckListener"
+            android:exported="false"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <!-- Car and navigation events are filtered by category in CheckListener. -->
+            <meta-data
+                android:name="android.service.notification.disabled_filter_types"
+                android:value="conversations" />
+        </service>
+    </application>
+</manifest>

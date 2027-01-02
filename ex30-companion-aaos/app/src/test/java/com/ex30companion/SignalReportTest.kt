@@ -51,12 +51,12 @@ class SignalReportTest {
 
     @Test fun onlyDistinctValidLevelsSurviveTheReturnToPark() {
         for (value in listOf(null, -1, 6, 1f, "1", 0, 2, 2, 0)) SignalObservations.automation(value)
-        val report = SignalReport(listOf(automation), DrivingAccess.GRANTED, 0, SignalObservations.levels())
+        val report = SignalReport(listOf(automation), CarAccess.GRANTED, 0, SignalObservations.levels())
         assertTrue(report.pages(36).single().contains("LEVEL 0 SEEN 0/2"))
     }
 
     @Test fun noPermissionStillExportsTheInventoryWithoutReadings() {
-        for (access in listOf(DrivingAccess.MISSING, DrivingAccess.RESTRICTED, DrivingAccess.UNGRANTED)) {
+        for (access in listOf(CarAccess.MISSING, CarAccess.RESTRICTED, CarAccess.UNGRANTED)) {
             val report = SignalReport(listOf(0x21401111, 0x11400103), access, 1, listOf(0, 2))
             val page = decode(report.pages(35).single())
             assertTrue(page.contains("API 35 DRIVING PERMISSION $access LEVEL - SEEN - DROP "))
@@ -65,11 +65,11 @@ class SignalReportTest {
     }
 
     @Test fun emptyInventoryAndUnavailableReadingsNeverImplyLevelZero() {
-        val empty = SignalReport(emptyList(), DrivingAccess.GRANTED, null, emptyList())
+        val empty = SignalReport(emptyList(), CarAccess.GRANTED, null, emptyList())
         val page = empty.pages(36).single()
         assertTrue(page.contains("LEVEL - SEEN -"))
         assertTrue(page.contains("COUNT 0 PAGE 1/1"))
-        val invalid = SignalReport(listOf(automation), DrivingAccess.GRANTED, 9, listOf(1))
+        val invalid = SignalReport(listOf(automation), CarAccess.GRANTED, 9, listOf(1))
         assertTrue(invalid.pages(36).single().contains("LEVEL - SEEN 1"))
     }
 
@@ -82,7 +82,7 @@ class SignalReportTest {
             SignalObservations.ignition.record(state, i + 1L, i + 1L, LocalTime.of(18, 10, i))
         }
         val ids = (0x21400001..0x21400080).toList() + automation
-        val report = SignalReport(ids, DrivingAccess.GRANTED, 0, (0..5).toList())
+        val report = SignalReport(ids, CarAccess.GRANTED, 0, (0..5).toList())
         val pages = report.pages(36)
         assertTrue(pages.size > 1)
         val recovered = pages.flatMapIndexed { index, page ->
@@ -98,6 +98,23 @@ class SignalReportTest {
             text.substringAfter(" IDS ").split(" ").map { it.toInt(16) }
         }
         assertEquals(ids.sorted(), recovered)
+    }
+
+    @Test fun supplementalCodesFitTheSmallDisplayAndKeepTheFullSnapshotTogether() {
+        val lines = List(16) { "18:45:25.002 REMOVE WARNING com.example.${"a".repeat(67)} C$it" }
+        val extras = ReportSections()
+        extras.add("Drive checks", lines)
+        extras.add("Vehicle access", listOf("TIRES NOT VISIBLE", "LANE CENTERING DENIED"))
+        val report = SignalReport(null, CarAccess.MISSING, null, emptyList())
+        val pages = report.pages(35, extras.pages)
+        assertTrue(pages.first().contains("UNAVAILABLE PAGE 1/"))
+        assertTrue(pages.size > 3)
+        pages.forEachIndexed { index, page ->
+            assertEquals(page, decode(page))
+            assertTrue(page.contains("PAGE ${index + 1}/${pages.size}"))
+            assertEquals(pages.first().substringBefore(" API"), page.substringBefore(" API"))
+        }
+        assertEquals(lines, pages.drop(1).dropLast(1).flatMap { it.lines().drop(2) })
     }
 
     private fun decode(page: String): String {

@@ -66,10 +66,30 @@
             </LinearLayout>
         </LinearLayout>
 
-        <Button
-            android:id="@+id/report"
-            style="@style/DisplayAction"
-            android:text="@string/vehicle_report" />
+        <LinearLayout
+            android:id="@+id/checks"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/report"
+                style="@style/DisplayAction"
+                android:text="@string/vehicle_report" />
+
+            <Button
+                android:id="@+id/mediaCheck"
+                style="@style/DisplayAction"
+                android:text="@string/media_check"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/notificationCheck"
+                style="@style/DisplayAction"
+                android:text="@string/notification_check"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <Button
             android:id="@+id/done"

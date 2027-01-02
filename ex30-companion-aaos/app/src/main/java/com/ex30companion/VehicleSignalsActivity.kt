@@ -2,10 +2,9 @@ package com.ex30companion
 
 import android.car.Car
 import android.car.Car.PERMISSION_CAR_DRIVING_STATE_3P
+import android.car.Car.PERMISSION_TIRES_3P
 import android.car.VehiclePropertyIds.VEHICLE_DRIVING_AUTOMATION_CURRENT_LEVEL
 import android.car.hardware.property.CarPropertyManager
-import android.content.pm.PackageManager
-import android.content.pm.PermissionInfo
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
@@ -39,6 +38,7 @@ class VehicleSignalsActivity : AppCompatActivity() {
         if (resources.configuration.screenWidthDp >= 1024) ui.content.orientation = LinearLayout.HORIZONTAL
         ui.done.setOnClickListener { finish() }
         ui.allow.setOnClickListener { requestAccess.launch(PERMISSION_CAR_DRIVING_STATE_3P) }
+        ui.tires.setOnClickListener { requestAccess.launch(PERMISSION_TIRES_3P) }
         ui.code.doOnLayout {
             lifecycleScope.launch {
                 repeatOnLifecycle(Lifecycle.State.RESUMED) { showReport() }
@@ -46,32 +46,40 @@ class VehicleSignalsActivity : AppCompatActivity() {
         }
     }
 
-    private fun drivingAccess(): DrivingAccess {
-        if (checkSelfPermission(PERMISSION_CAR_DRIVING_STATE_3P) == PackageManager.PERMISSION_GRANTED) {
-            return DrivingAccess.GRANTED
-        }
-        return when (packageManager.permissionProtection(PERMISSION_CAR_DRIVING_STATE_3P)) {
-            null -> DrivingAccess.MISSING
-            PermissionInfo.PROTECTION_DANGEROUS -> DrivingAccess.UNGRANTED
-            else -> DrivingAccess.RESTRICTED
-        }
-    }
-
     private suspend fun showReport() = with(ui) {
-        val access = drivingAccess()
         allow.isVisible = false
+        tires.isVisible = false
         pager.isVisible = false
+        code.isInvisible = false
         code.setImageDrawable(null)
         hint.setText(R.string.signals_loading)
+        val permissions = withContext(Dispatchers.IO) { carPermissions() }
+        val access = permissions.getValue(PERMISSION_CAR_DRIVING_STATE_3P)
         val seen = SignalObservations.levels()
-        val report = withContext(Dispatchers.IO) { readReport(access, seen) }
-        code.isVisible = report != null
-        if (report == null) {
+        val extra = ReportSections()
+        if (BuildConfig.CHECKS) {
+            val notifications = SignalObservations.notifications
+            notifications.expire()
+            val listener = if (notifications.connected.value) "CONNECTED" else "DISCONNECTED"
+            extra.add("Drive checks", listOf("NOTIFICATIONS $listener") +
+                (notifications.run.value?.lines() ?: listOf("NOT STARTED")) +
+                "MEDIA" + SignalObservations.media.lines().ifEmpty { listOf("NOT CHECKED") })
+        }
+        val report = withContext(Dispatchers.IO) {
+            val checks = mutableListOf<String>()
+            val snapshot = readReport(access, seen, checks)
+            if (BuildConfig.CHECKS) extra.add("Vehicle access", checks + capabilities() + permissions.permissionLines())
+            snapshot
+        }
+        if (report == null && extra.pages.isEmpty()) {
+            code.isInvisible = true
             hint.setText(R.string.signals_failed)
             return@with
         }
-        allow.isVisible = access == DrivingAccess.UNGRANTED
-        val pages = report.pages(Build.VERSION.SDK_INT)
+        allow.isVisible = access == CarAccess.UNGRANTED
+        tires.isVisible = permissions[PERMISSION_TIRES_3P] == CarAccess.UNGRANTED
+        val pages = (report ?: SignalReport(null, access, null, seen)).pages(Build.VERSION.SDK_INT, extra.pages)
+        val inventory = getString(if (report == null) R.string.signals_missing else R.string.signals_inventory)
         val page = MutableStateFlow(0)
         hint.setText(if (pages.size > 1) R.string.signals_hint_multiple else R.string.signals_hint)
         page.collectLatest { index ->
@@ -84,18 +92,20 @@ class VehicleSignalsActivity : AppCompatActivity() {
             next.setOnClickListener { page.value = index + 1 }
             previous.isInvisible = index == 0
             next.isInvisible = index == pages.lastIndex
-            position.text = getString(R.string.signals_page, index + 1, pages.size)
+            val section = extra.pages.getOrNull(index - (pages.size - extra.pages.size))?.substringBefore('\n')
+            position.text = getString(R.string.signals_section, section ?: inventory, index + 1, pages.size)
             pager.isVisible = pages.size > 1
         }
     }
 
-    private fun readReport(access: DrivingAccess, seen: List<Int>): SignalReport? {
+    private fun readReport(access: CarAccess, seen: List<Int>, checks: MutableList<String>): SignalReport? {
         return try {
             val car = Car.createCar(applicationContext) ?: return null
             try {
                 val manager = car.getCarManager(Car.PROPERTY_SERVICE) as? CarPropertyManager ?: return null
                 val ids = manager.propertyList.map { it.propertyId }
-                val current = if (access == DrivingAccess.GRANTED && VEHICLE_DRIVING_AUTOMATION_CURRENT_LEVEL in ids) {
+                if (BuildConfig.CHECKS) checks += manager.parkedChecks()
+                val current = if (access == CarAccess.GRANTED && VEHICLE_DRIVING_AUTOMATION_CURRENT_LEVEL in ids) {
                     manager.currentLevel()
                 } else null
                 SignalReport(ids, access, current, seen)

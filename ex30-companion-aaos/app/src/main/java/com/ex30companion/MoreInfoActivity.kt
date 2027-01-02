@@ -2,6 +2,7 @@ package com.ex30companion
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Button
 import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
@@ -26,12 +27,21 @@ class MoreInfoActivity : AppCompatActivity() {
         if (resources.configuration.screenWidthDp >= 1024) ui.groups.orientation = LinearLayout.HORIZONTAL
         ui.appVersion.text = getString(R.string.app_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
         ui.report.setOnClickListener { startActivity(Intent(this, VehicleSignalsActivity::class.java)) }
+        if (resources.configuration.screenWidthDp < 800) ui.checks.orientation = LinearLayout.VERTICAL
+        ui.mediaCheck.openCheck("com.ex30companion.MEDIA_CHECK")
+        ui.notificationCheck.openCheck("com.ex30companion.NOTIFICATION_CHECK")
         ui.done.setOnClickListener { finish() }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 BridgeClient.connection.collectLatest(::showConnection)
             }
         }
+    }
+
+    private fun Button.openCheck(action: String) {
+        val intent = Intent(action).setPackage(packageName)
+        isVisible = intent.resolveActivity(packageManager) != null
+        setOnClickListener { startActivity(intent) }
     }
 
     private suspend fun showConnection(link: DisplayLink) = coroutineScope {

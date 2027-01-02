@@ -1,0 +1,54 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView style="@style/InfoTitle" android:text="@string/media_check" />
+
+        <TextView
+            android:id="@+id/status"
+            style="@style/Metric.Note"
+            android:layout_marginTop="16dp"
+            android:maxWidth="640dp" />
+
+        <LinearLayout
+            android:id="@+id/sessions"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/choose"
+                style="@style/DisplayAction"
+                android:text="@string/choose_source" />
+
+            <Button
+                android:id="@+id/access"
+                style="@style/DisplayAction"
+                android:text="@string/notification_access" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/clear"
+            style="@style/SetupTextButton"
+            android:text="@string/clear_results" />
+
+        <Button
+            android:id="@+id/done"
+            style="@style/BackButton"
+            android:text="@string/back_to_info" />
+    </LinearLayout>
+</ScrollView>

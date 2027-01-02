@@ -1,0 +1,37 @@
+<resources>
+    <string name="notification_access">Notification access</string>
+    <string name="choose_source">Choose source</string>
+    <string name="all_sessions">All sessions</string>
+    <string name="media_access_off">Choose a source directly or allow notification access for all sessions. Android grants broad access. The report includes source and change counts, without song names or images.</string>
+    <string name="check_access_off">Android grants broad notification access. Enable it, then tap Start check to record car and navigation events. Message text and destinations stay out of the report.</string>
+    <string name="check_waiting">Access granted. Waiting for Android to connect the listener. Recording has not started.</string>
+    <string name="check_ready">For one hour, record car and navigation event times, app names, channel numbers and categories in memory. Vehicle report includes the latest 16 events. No notification text is saved.</string>
+    <string name="check_recording">Recording in the background for up to one hour. Return in Park to stop and scan Vehicle report. A warning alone cannot confirm Pilot Assist.</string>
+    <string name="check_stopped">Check ended. Scan Vehicle report before the app closes. Starting again replaces these events. Turn notification access off when finished.</string>
+    <string name="event_count">Started %1$s  %2$s\nEvents recorded %3$d · Showing %4$d</string>
+    <string name="start_check">Start check</string>
+    <string name="stop_check">Stop check</string>
+    <string name="clear_results">Clear results</string>
+    <string name="media_no_sources">No media sources found.</string>
+    <string name="media_checking">Checking %1$s…</string>
+    <string name="media_direct">Connected directly. Change tracks while this screen is open to include counts in Vehicle report.</string>
+    <string name="media_declined">%1$s did not share a session. Try All sessions.</string>
+    <string name="media_access_unavailable">This car did not open notification access settings.</string>
+    <string name="media_no_sessions">Access granted. No active media sessions. Start playback, then return here.</string>
+    <string name="media_access_on">Change tracks while this screen is open. Vehicle report includes sources and change counts. Song names and artwork stay off the report.</string>
+    <string name="media_source">%1$s · %2$s</string>
+    <string name="media_playing">Playing</string>
+    <string name="media_paused">Paused</string>
+    <string name="media_stopped">Stopped</string>
+    <string name="media_unknown">No playback state</string>
+    <string name="media_error">Playback error</string>
+    <string name="media_buffering">Buffering</string>
+    <string name="media_other_state">Playback state %1$d</string>
+    <string name="media_no_title">No track title</string>
+    <string name="media_no_art">No artwork</string>
+    <string name="media_bitmap">Embedded artwork</string>
+    <string name="media_uri">Readable local artwork</string>
+    <string name="media_art_loading">Checking artwork…</string>
+    <string name="media_art_unreadable">Artwork unavailable</string>
+    <string name="media_art_skipped">External artwork skipped</string>
+</resources>

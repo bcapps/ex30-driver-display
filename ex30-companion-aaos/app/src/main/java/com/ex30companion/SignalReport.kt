@@ -2,15 +2,17 @@ package com.ex30companion
 
 import android.car.VehicleIgnitionState
 import android.graphics.Color
+import android.os.SystemClock
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import java.time.LocalTime
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val reportTime = DateTimeFormatter.ofPattern("HH:mm:ss.SSS", Locale.ROOT)
+internal val reportTime = DateTimeFormatter.ofPattern("HH:mm:ss.SSS", Locale.ROOT)
 
 internal class IgnitionHistory {
     private val changes = ArrayDeque<Pair<String, LocalTime>>()
@@ -42,6 +44,8 @@ internal object SignalObservations {
     private data class Drop(val description: String, var reconnect: String? = null)
 
     val ignition = IgnitionHistory()
+    val notifications = NotificationHistory(SystemClock::elapsedRealtime)
+    val media = MediaHistory()
     private val seen = sortedSetOf<Int>()
     // Getting back in the car can cause another reconnect before the driver opens the report.
     private val drops = ArrayDeque<Drop>()
@@ -75,26 +79,48 @@ internal object SignalObservations {
     }
 }
 
-internal enum class DrivingAccess { MISSING, RESTRICTED, UNGRANTED, GRANTED }
+/** Separate dense inventory codes from short, phone-readable diagnostic pages. */
+internal class ReportSections {
+    val pages = mutableListOf<String>()
+
+    fun add(heading: String, lines: List<String>) {
+        if (lines.isEmpty()) return
+        val page = StringBuilder(heading)
+        for (line in lines) {
+            if (page.length + line.length > 700) {
+                pages += page.toString()
+                page.clear().append(heading)
+            }
+            page.append('\n').append(line)
+        }
+        pages += page.toString()
+    }
+}
 
 internal class SignalReport(
-    private val ids: List<Int>,
-    private val access: DrivingAccess,
+    private val ids: List<Int>?,
+    private val access: CarAccess,
     current: Int?,
     observations: List<Int>,
 ) {
-    private val level = current?.takeIf { access == DrivingAccess.GRANTED && it in 0..5 }
-    private val seen = if (access == DrivingAccess.GRANTED) (observations + listOfNotNull(level)).distinct().sorted() else emptyList()
+    private val level = current?.takeIf { access == CarAccess.GRANTED && it in 0..5 }
+    private val seen = if (access == CarAccess.GRANTED) (observations + listOfNotNull(level)).distinct().sorted() else emptyList()
 
     // Uppercase text keeps the codes compact and lets a phone copy the report as plain text.
-    fun pages(api: Int): List<String> {
-        val chunks = ids.sorted().chunked(56).ifEmpty { listOf(emptyList()) }
+    fun pages(api: Int, extra: List<String> = emptyList()): List<String> {
+        val chunks = ids.orEmpty().sorted().chunked(56).ifEmpty { listOf(emptyList()) }
+        val count = chunks.size + extra.size
+        val at = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss", Locale.ROOT))
+        val prefix = "EX30 ${BuildConfig.VERSION_NAME} AT $at API $api"
         val levels = seen.joinToString("/").ifEmpty { "-" }
-        val header = "EX30 ${BuildConfig.VERSION_NAME} API $api DRIVING PERMISSION $access LEVEL ${level ?: "-"} " +
+        val header = "$prefix DRIVING PERMISSION $access LEVEL ${level ?: "-"} " +
             "SEEN $levels ${SignalObservations.details()}"
         return chunks.mapIndexed { index, chunk ->
             val properties = chunk.joinToString(" ") { it.toUInt().toString(16).uppercase() }
-            "$header COUNT ${ids.size} PAGE ${index + 1}/${chunks.size} IDS $properties".trimEnd()
+            val inventory = if (ids == null) "UNAVAILABLE" else "COUNT ${ids.size}"
+            "$header $inventory PAGE ${index + 1}/$count IDS $properties".trimEnd()
+        } + extra.mapIndexed { index, page ->
+            "$prefix PAGE ${chunks.size + index + 1}/$count\n$page"
         }
     }
 }

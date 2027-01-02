@@ -1,0 +1,63 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView style="@style/InfoTitle" android:text="@string/notification_check" />
+
+        <TextView
+            android:id="@+id/status"
+            style="@style/Metric.Note"
+            android:layout_marginTop="16dp"
+            android:maxWidth="650dp" />
+
+        <TextView
+            android:id="@+id/summary"
+            style="@style/Metric.Note"
+            android:maxWidth="650dp"
+            android:textColor="@color/setup_title" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/record"
+                style="@style/DisplayAction"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/access"
+                style="@style/DisplayAction"
+                android:text="@string/notification_access" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/clear"
+            style="@style/SetupTextButton"
+            android:text="@string/clear_results"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/done"
+            style="@style/BackButton"
+            android:text="@string/back_to_info" />
+
+        <TextView
+            android:id="@+id/events"
+            style="@style/Metric"
+            android:layout_marginTop="12dp"
+            android:fontFeatureSettings="tnum"
+            android:lineSpacingExtra="8dp"
+            android:maxWidth="800dp" />
+    </LinearLayout>
+</ScrollView>

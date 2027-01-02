@@ -34,6 +34,12 @@
                 style="@style/DisplayAction"
                 android:text="@string/allow_automation"
                 android:visibility="gone" />
+
+            <Button
+                android:id="@+id/tires"
+                style="@style/DisplayAction"
+                android:text="@string/allow_tires"
+                android:visibility="gone" />
         </LinearLayout>
 
         <LinearLayout

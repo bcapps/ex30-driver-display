@@ -36,12 +36,21 @@ If **Include driving state** appears, you can grant access to the [current autom
 
 Scan each QR code and copy the text, or share a clear image of each code. `LEVEL` is the parked reading, `SEEN` lists observed levels and `-` means no reading. `IDS` contains hexadecimal property IDs. Use `PAGE` and `COUNT` to check the report is complete.
 
-To investigate an unexpected wake, note the time and open **Vehicle report** next time you're in Park. Each QR page shows up to three recent connection records, newest first, with local times (`HH:mm:ss.SSS`). They clear when the app process ends.
+To investigate an unexpected wake, note the time and open **Vehicle report** next time you're in Park. Each inventory page shows up to three recent connection records, newest first, with local times (`HH:mm:ss.SSS`). They clear when the app process ends.
 
 - `DROP` records the disconnect. `PAUSE` means the service closed it, `RADIO` means Bluetooth went off, `LOST` means the link failed and `SWITCH` means the target changed. `DROP -` means the app observed no preceding disconnect.
 - `RECONNECT` records the first successful Bluetooth snapshot on that connection. A dash means no matching reconnect was observed.
 - Each `SCREEN` is the [Android display state](https://developer.android.com/reference/android/view/Display#getState()) at that event. Off is `1`, on is `2`, doze is `3` and a missing display is `-`. For example, `DROP PAUSE SCREEN 3 AT 18:10:07.000 RECONNECT 18:10:10.123 SCREEN 2` means the app paused during doze and sent readings again with the screen on.
 - `IGNITION` lists the last ten [ignition states](https://developer.android.com/reference/android/car/VehicleIgnitionState) in time order using the car's measurement times. The app records the first reading and subsequent changes while the service is active. It can miss transitions during sleep.
+
+### Internal test reports
+
+With [diagnostic checks](../../docs/development.md#test-notifications-and-music-in-park) enabled, the same dated report contains additional QR pages. **Next** and **Previous** cycle through a fixed snapshot. Reopen the report to capture new observations. The page number includes all sections. The property count covers only the inventory. An unavailable car service still permits sharing the check results.
+
+- **Drive checks** records whether the listener is connected. A check starts only on request and ends on stop, timeout or listener disconnect. The report distinguishes a check with zero events from one never started. It includes total events and the last 16 posts or removals with local time, source package, category and a channel number local to that check. Android can post an update to an existing notification. Neither a notification nor its removal establishes Pilot Assist status.
+- **Media** on those pages lists the six most recent sources by access method, playback state, title and artist availability, artwork type, and counts of observed title and thumbnail changes. Comparison runs only while the media screen is open. A static source icon can appear as artwork. No media history persists after the process exits.
+- **Vehicle access** includes outside temperature in °C and pressure in kPa for each visible wheel area. **Include tire pressure** appears only when Android defines an optional permission the app can request. Parked availability checks use public Android property reads. `DENIED` indicates an access refusal, `UNSUPPORTED` a rejected property or area, and `UNAVAILABLE` no usable result. An access refusal alone cannot prove that a sensor exists.
+- The permissions list includes the car service’s visible normal and runtime permissions, known third-party permissions and selected privileged ones. `MISSING` means Android could not resolve the permission. `UNGRANTED` identifies a declared runtime permission without a grant. `UNDECLARED_RUNTIME` and `UNDECLARED_NORMAL` are defined permissions outside the app manifest. `RESTRICTED` indicates no ordinary runtime request. `GRANTED` still requires the car to provide the property. Settings availability tells us whether Android can open a settings screen. The switches available there depend on Volvo.
 
 ## This drive
 
